@@ -1,0 +1,20 @@
+# Render Blueprint: one always-on web service (Docker). Database = Supabase Postgres (DATABASE_URL).
+services:
+  - type: web
+    name: iot-device-dna
+    runtime: docker
+    plan: free
+    region: singapore          # closest Render region to the Supabase project in Mumbai
+    healthCheckPath: /health
+    autoDeploy: true           # every push to main redeploys
+    envVars:
+      - key: DATABASE_URL      # Supabase > Connect > Session pooler URI (IPv4), set in the Render dashboard
+        sync: false
+      - key: DEMO_PASSWORD     # unlocks attack / retrain / incident actions in the public demo
+        generateValue: true
+      - key: RETENTION_HOURS   # keep the free 500 MB Supabase database small
+        value: "6"
+      - key: DB_POOL_SIZE
+        value: "2"
+      - key: SECONDS_PER_WINDOW
+        value: "2"

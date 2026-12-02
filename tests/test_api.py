@@ -97,6 +97,27 @@ def test_fleet_views(client):
     assert tl and {"anomalous", "alerts", "max_risk"} <= set(tl[0])
 
 
+def test_demo_key_protects_writes(client, monkeypatch):
+    monkeypatch.setattr(config, "DEMO_PASSWORD", "s3cret-demo")
+    assert client.get("/config").json()["read_only"] is True
+    assert client.get("/devices").status_code == 200                      # reads stay public
+    iid = client.get("/alerts", params={"status": "all"}).json()[0]["id"]
+    assert client.post(f"/alerts/{iid}/ack", json={"action": "ack"}).status_code == 401
+    assert client.post(f"/alerts/{iid}/ack", json={"action": "ack"}, headers={"X-Demo-Key": "wrong"}).status_code == 401
+    r = client.post(f"/alerts/{iid}/ack", json={"action": "ack"}, headers={"X-Demo-Key": "s3cret-demo"})
+    assert r.status_code == 200
+    assert client.post("/attacks", json={"device_id": "CAM-01", "kind": "Mirai scan", "minutes": 10}).status_code == 401
+    assert client.post("/models/retrain", json={"device_id": "TH-01"}).status_code == 401
+    monkeypatch.setattr(config, "DEMO_PASSWORD", "")
+    assert client.get("/config").json()["read_only"] is False
+
+
+def test_postgres_url_normalised(monkeypatch):
+    from dna.db import session
+    monkeypatch.setattr(config, "DATABASE_URL", "postgres://u:p@aws-0-ap-south-1.pooler.supabase.com:5432/postgres")
+    assert session.database_url() == "postgresql+psycopg://u:p@aws-0-ap-south-1.pooler.supabase.com:5432/postgres"
+
+
 def test_events_feed(client):
     ev = client.get("/events", params={"limit": 30}).json()
     assert ev, "the Mirai scan should produce events"

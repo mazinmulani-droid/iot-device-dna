@@ -3,13 +3,14 @@
     uvicorn api.main:app --port 8000        # docs at http://127.0.0.1:8000/docs
 """
 import json
+import secrets
 from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Literal
 
 import numpy as np
 import pandas as pd
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -38,6 +39,18 @@ def _startup():
 
 
 @lru_cache
+def class_scalers():
+    """Per-class feature scalers, extracted once; the rest of the model bundle is freed."""
+    import gc
+    from dna.detectors import Bundle
+    b = Bundle.load()
+    out = {t: m.scaler for t, m in b.types.items()}
+    del b
+    gc.collect()
+    return out
+
+
+@lru_cache
 def bundle():
     from dna.detectors import Bundle
     return Bundle.load()
@@ -60,6 +73,21 @@ LATEST_RISK = """
 select r.* from risk_scores r
 join (select device_id, max(id) mid from risk_scores group by device_id) m on r.id = m.mid
 """
+
+
+
+# ----------------------------------------------------------------------------- demo write protection
+def require_demo_key(x_demo_key: str | None = Header(None)):
+    """When DEMO_PASSWORD is set (public deployments), write actions need the X-Demo-Key header."""
+    if config.DEMO_PASSWORD and not secrets.compare_digest(x_demo_key or "", config.DEMO_PASSWORD):
+        raise HTTPException(401, "demo key required for this action")
+
+
+@app.get("/config", tags=["system"])
+def client_config():
+    """What the dashboard needs to know about this deployment."""
+    return {"read_only": bool(config.DEMO_PASSWORD), "seconds_per_window": config.SECONDS_PER_WINDOW,
+            "retention_hours": config.RETENTION_HOURS or None}
 
 
 # ----------------------------------------------------------------------------- schemas
@@ -107,12 +135,15 @@ def health():
 @lru_cache
 def version_info():
     """App version, git build and model training time (read once)."""
+    import os
     import subprocess
-    try:
-        sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=config.ROOT, capture_output=True,
-                             text=True, timeout=2).stdout.strip() or None
-    except Exception:  # git missing / not a repo
-        sha = None
+    sha = (os.getenv("RENDER_GIT_COMMIT") or "")[:7] or None     # set by Render for each deploy
+    if sha is None:
+        try:
+            sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=config.ROOT, capture_output=True,
+                                 text=True, timeout=2).stdout.strip() or None
+        except Exception:  # git missing / not a repo
+            sha = None
     trained = None
     try:
         trained = json.load(open(config.REPORT_DIR / "results.json")).get("trained_at")
@@ -271,7 +302,7 @@ def alerts(level: Literal["Low", "Medium", "High", "Critical"] | None = None,
 
 
 @app.post("/alerts/{incident_id}/ack", tags=["alerts"])
-def ack_alert(incident_id: int, body: AckRequest = AckRequest(), db: Session = Depends(get_session)):
+def ack_alert(incident_id: int, body: AckRequest = AckRequest(), db: Session = Depends(get_session), _: None = Depends(require_demo_key)):
     """Acknowledge, close or reopen an incident."""
     inc = db.get(Incident, incident_id)
     if inc is None:
@@ -290,11 +321,11 @@ def ack_alert(incident_id: int, body: AckRequest = AckRequest(), db: Session = D
 
 # ----------------------------------------------------------------------------- models
 @app.post("/models/retrain", tags=["models"])
-def retrain(body: RetrainRequest, db: Session = Depends(get_session)):
+def retrain(body: RetrainRequest, db: Session = Depends(get_session), _: None = Depends(require_demo_key)):
     """Re-learn Device DNA baselines from recent benign windows (after an approved firmware update)."""
     from dna.detectors import fit_dna
     devices = [d.device_id for d in db.scalars(select(Device))] if body.device_id == "all" else [body.device_id]
-    b = bundle()
+    scalers = class_scalers()
     results = []
     for dev in devices:
         d = _device(db, dev)
@@ -304,7 +335,7 @@ def retrain(body: RetrainRequest, db: Session = Depends(get_session)):
         df = df[~df.alert.astype(bool)]
         if len(df) < 200:
             raise HTTPException(409, f"{dev}: only {len(df)} benign windows available (need 200)")
-        Xs = b.types[d.device_type].scaler.transform(transform(df))
+        Xs = scalers[d.device_type].transform(transform(df))
         mu, icov = fit_dna(Xs)
         ver = (db.scalar(select(func.max(Fingerprint.model_version)).where(Fingerprint.device_id == dev)) or 0) + 1
         db.execute(update(Fingerprint).where(Fingerprint.device_id == dev).values(active=False))
@@ -385,7 +416,7 @@ def attacks():
 
 
 @app.post("/attacks", tags=["simulation"])
-def launch_attack(body: AttackRequest):
+def launch_attack(body: AttackRequest, _: None = Depends(require_demo_key)):
     """Inject an attack/fault into a live simulated device (demo only)."""
     if body.kind not in sim.ATTACK_KINDS:
         raise HTTPException(422, f"kind must be one of {sim.ATTACK_KINDS}")
@@ -395,7 +426,7 @@ def launch_attack(body: AttackRequest):
 
 
 @app.post("/attacks/stop", tags=["simulation"])
-def stop_attack(body: StopRequest = StopRequest()):
+def stop_attack(body: StopRequest = StopRequest(), _: None = Depends(require_demo_key)):
     if not link.send("control/stop", body.model_dump()):
         raise HTTPException(503, "MQTT broker / simulator not reachable")
     return {"sent": True, **body.model_dump()}

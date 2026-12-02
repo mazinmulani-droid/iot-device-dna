@@ -24,7 +24,12 @@ def embedded_server():
 
 def database_url() -> str:
     if config.DATABASE_URL:
-        return config.DATABASE_URL
+        url = config.DATABASE_URL
+        # hosted providers (Render, Heroku, ...) hand out postgres:// URLs; use the psycopg 3 driver
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url[len(prefix):]
+        return url
     embedded_server()
     return f"postgresql+psycopg://postgres@/{config.DB_NAME}?host={config.PGDATA}"
 
@@ -41,7 +46,8 @@ def engine():
             if _engine is None:
                 url = database_url()
                 kw = ({"connect_args": {"check_same_thread": False}} if url.startswith("sqlite")
-                      else {"pool_pre_ping": True, "pool_size": 10, "max_overflow": 10})
+                      else {"pool_pre_ping": True, "pool_size": config.DB_POOL_SIZE,
+                            "max_overflow": config.DB_POOL_SIZE, "pool_recycle": 1800})
                 _engine = create_engine(url, **kw)
     return _engine
 

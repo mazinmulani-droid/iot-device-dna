@@ -16,9 +16,35 @@
                   timeline: [], tick: 0, fpCache: null, drawn: new Set() };
 
   // ------------------------------------------------------------------ helpers
-  async function api(path, opts = {}) {
-    const r = await fetch(path, { headers: { "content-type": "application/json" }, ...opts });
+  // Public deployments protect write actions with a demo key (kept for this browser session only).
+  const KEY_STORE = "dnaDemoKey";
+  const getKey = () => { try { return sessionStorage.getItem(KEY_STORE) || ""; } catch (_) { return ""; } };
+  const setKey = (k) => { try { k ? sessionStorage.setItem(KEY_STORE, k) : sessionStorage.removeItem(KEY_STORE); } catch (_) { /* storage blocked */ } };
+  function askKey(reason) {
+    return new Promise((resolve) => {
+      const dlg = $("#key-modal"), input = $("#key-input");
+      $("#key-reason").textContent = reason || "This is a public read-only demo. Enter the demo key to use the controls.";
+      input.value = "";
+      const done = (val) => { dlg.removeEventListener("close", onClose); resolve(val); };
+      const onClose = () => done(dlg.returnValue === "ok" && input.value ? input.value : "");
+      dlg.addEventListener("close", onClose);
+      dlg.showModal();
+      input.focus();
+    });
+  }
+  async function api(path, opts = {}, retried = false) {
+    const headers = { "content-type": "application/json" };
+    if (opts.method && opts.method !== "GET" && getKey()) headers["X-Demo-Key"] = getKey();
+    const r = await fetch(path, { ...opts, headers });
+    if (r.status === 401 && opts.method && opts.method !== "GET" && !retried) {
+      setKey("");
+      const k = await askKey(getKey() ? "That key was not accepted. Try again." : "");
+      if (!k) throw new Error("demo key required");
+      setKey(k);
+      return api(path, opts, true);
+    }
     if (!r.ok) {
+      if (r.status === 401) setKey("");
       let msg = r.statusText;
       try { msg = (await r.json()).detail || msg; } catch (_) { /* not json */ }
       throw new Error(msg);
@@ -619,7 +645,7 @@
   document.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("#palette").open ? $("#palette").close() : openPalette(); }
   });
-  const anyModal = () => $("#attack-modal").open || $("#palette").open;
+  const anyModal = () => $("#attack-modal").open || $("#palette").open || $("#key-modal").open;
 
   // ------------------------------------------------------------------ freshness ("updated 3s ago")
   const stamps = {};
@@ -803,6 +829,18 @@
     retryTimer = setTimeout(loop, wait);
   }
   $("#conn-retry").addEventListener("click", () => { $("#conn-text").textContent = "retrying…"; loop(); });
+
+  // deployment info: show the read-only lock when the server protects write actions
+  api("/config").then((c) => {
+    if (!c.read_only) return;
+    const b = $("#sb-lock");
+    const paint = () => { b.textContent = getKey() ? "demo unlocked" : "read-only demo · unlock"; };
+    b.hidden = false; paint();
+    b.addEventListener("click", async () => {
+      if (getKey()) { setKey(""); paint(); toast("demo controls locked"); return; }
+      const k = await askKey(); if (k) { setKey(k); paint(); toast("key saved for this session; it is checked on your next action"); }
+    });
+  }).catch(() => {});
 
   skeletons();
   typewriter();

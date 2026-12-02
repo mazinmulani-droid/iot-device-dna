@@ -471,3 +471,11 @@ body { padding-bottom: 28px; }
 @media (max-width: 1000px) { .kbd-btn span { display: none; } .kbd-btn { padding-left: 4px; } }
 @media (max-width: 900px) { .hide-md { display: none; } }
 @media (max-width: 720px) { .hide-sm { display: none; } .env { display: none; } .kbd-btn { display: none; } .sb-inner { gap: 12px; } .help::after { width: 200px; } }
+
+/* public demo: key field + status-bar lock */
+.field input[type="password"] { background: var(--color-carbon); color: var(--color-paper); border: 1px solid var(--color-slate); border-radius: var(--radius);
+  padding: 8px 10px; font: inherit; font-size: var(--text-body); transition: border-color var(--t-fast); }
+.field input[type="password"]:focus { border-color: var(--color-fog); outline: none; }
+.sb-lock { all: unset; cursor: pointer; color: var(--color-fog); text-decoration: underline; text-decoration-color: var(--color-slate); text-underline-offset: 3px; }
+.sb-lock:hover { color: var(--color-paper); }
+.sb-lock:focus-visible { outline: 1px solid var(--color-paper); outline-offset: 2px; }

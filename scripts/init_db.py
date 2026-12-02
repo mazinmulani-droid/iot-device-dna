@@ -35,6 +35,13 @@ def main(reset=False):
         Base.metadata.drop_all(eng)
         print("Dropped all tables.")
     Base.metadata.create_all(eng)
+    if eng.dialect.name == "postgresql":
+        # Hosted Postgres such as Supabase exposes the public schema over its REST API. Row-level
+        # security with no policies blocks those API roles; the app connects as the table owner.
+        from sqlalchemy import text
+        with eng.begin() as c:
+            for t in Base.metadata.tables:
+                c.execute(text(f'alter table "{t}" enable row level security'))
     print("Tables:", ", ".join(sorted(inspect(eng).get_table_names())))
 
     bundle = Bundle.load()

@@ -10,6 +10,7 @@ from .features import MODEL_FEATURES, DNA_FEATURES
 
 ENSEMBLE_MEMBERS = ["Isolation Forest", "Autoencoder", "Device DNA (Mahalanobis)"]
 BUNDLE_FILE = "dna_bundle.joblib"
+RF_DEVICE_FILE = "rf_device.joblib"   # offline-only device identifier (large)
 
 
 def fit_dna(X_benign: np.ndarray):
@@ -93,13 +94,24 @@ class Bundle:
 
     # ------------------------------------------------------------------ io
     def save(self, path=None):
+        """Save the live bundle. The device-level identifier (~300 MB, used only in the offline
+        evaluation) goes to its own file so the live services stay small enough for a 512 MB host."""
         path = path or config.MODELS_DIR / BUNDLE_FILE
-        joblib.dump(self, path, compress=3)
+        rf_device, self.rf_device = self.rf_device, None
+        try:
+            joblib.dump(self, path, compress=3)
+        finally:
+            self.rf_device = rf_device
+        if rf_device is not None:
+            joblib.dump(rf_device, config.MODELS_DIR / RF_DEVICE_FILE, compress=3)
         return path
 
     @staticmethod
-    def load(path=None) -> "Bundle":
-        return joblib.load(path or config.MODELS_DIR / BUNDLE_FILE)
+    def load(path=None, with_device_model=False) -> "Bundle":
+        b = joblib.load(path or config.MODELS_DIR / BUNDLE_FILE)
+        if with_device_model and (config.MODELS_DIR / RF_DEVICE_FILE).exists():
+            b.rf_device = joblib.load(config.MODELS_DIR / RF_DEVICE_FILE)
+        return b
 
 
 __all__ = ["Bundle", "TypeModel", "DeviceBaseline", "fit_dna", "dna_distance", "ae_score",

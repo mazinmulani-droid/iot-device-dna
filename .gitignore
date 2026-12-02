@@ -3,6 +3,6 @@ __pycache__/
 .venv/
 .env
 .pytest_cache/
-models/*.joblib
+models/rf_device.joblib
 data/test_frame.csv.gz
 .DS_Store

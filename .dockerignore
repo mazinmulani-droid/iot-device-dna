@@ -1,0 +1,13 @@
+.git
+.gitignore
+**/__pycache__
+*.pyc
+.venv
+.env
+.pytest_cache
+tests
+models/rf_device.joblib
+data/test_frame.csv.gz
+data/figures
+Dockerfile
+render.yaml

@@ -261,6 +261,20 @@
     </form>
   </dialog>
 
+  <!-- ======================= demo key (public deployments) ======================= -->
+  <dialog class="modal" id="key-modal" aria-labelledby="key-title">
+    <form method="dialog" class="modal-body">
+      <div class="tag">public demo · read-only</div>
+      <h3 id="key-title">Enter the demo key</h3>
+      <p class="mono-sm" id="key-reason">This is a public read-only demo. Enter the demo key to use the controls.</p>
+      <label class="field"><span>demo key</span><input id="key-input" type="password" autocomplete="off" required></label>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" value="cancel" formnovalidate>cancel</button>
+        <button class="btn btn-primary" value="ok">unlock <span aria-hidden="true">→</span></button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- ======================= command palette ======================= -->
   <dialog class="palette" id="palette" aria-label="Command palette">
     <div class="pal-input"><span class="muted">&gt;</span><input id="pal-q" type="text" placeholder="jump to a device, section or action…" autocomplete="off" spellcheck="false" aria-controls="pal-list" aria-activedescendant=""></div>
@@ -277,6 +291,7 @@
       <span class="sb-item hide-md" id="sb-broker">broker —</span>
       <span class="sb-item hide-sm" id="sb-lag">scorer lag —</span>
       <span class="sb-spacer"></span>
+      <button class="sb-item sb-lock" id="sb-lock" hidden>read-only demo · unlock</button>
       <span class="sb-item hide-sm" id="sb-build">build —</span>
       <span class="sb-item" id="sb-updated">—</span>
     </div>

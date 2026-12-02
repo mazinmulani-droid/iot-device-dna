@@ -32,6 +32,12 @@ SIM_START_MINUTE = int(os.getenv("SIM_START_MINUTE", str(7 * 1440 + 8 * 60)))
 API_HOST = os.getenv("API_HOST", "127.0.0.1")
 API_PORT = int(os.getenv("API_PORT", "8000"))
 
+# Public deployments: write actions (attacks, retrain, incident actions) need this key. Empty = open.
+DEMO_PASSWORD = os.getenv("DEMO_PASSWORD", "")
+# Keep only the last N hours of windows/scores (0 = keep everything). Used on small hosted databases.
+RETENTION_HOURS = float(os.getenv("RETENTION_HOURS", "0"))
+DB_POOL_SIZE = int(os.getenv("DB_POOL_SIZE", "5"))
+
 # Incident lifecycle
 INCIDENT_CLOSE_AFTER = int(os.getenv("INCIDENT_CLOSE_AFTER", "10"))  # quiet windows before auto-resolve
 

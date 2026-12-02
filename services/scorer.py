@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import func, insert, select
+from sqlalchemy import delete, func, insert, select
 
 from dna import config
 from dna.db.models import FeatureWindow, Fingerprint, Incident, RiskScore
@@ -222,6 +222,19 @@ class Scorer:
                     st.incident_id, st.truth = None, Counter()
 
 
+def prune(hours: float):
+    """Delete windows and scores older than the retention window (keeps hosted databases small).
+    Incidents, devices and fingerprints are never pruned."""
+    keep = int(hours * 60 * 24)          # 24 devices x 60 windows per simulated hour
+    with session_scope() as s:
+        top = s.scalar(select(func.max(FeatureWindow.id))) or 0
+        n1 = s.execute(delete(FeatureWindow).where(FeatureWindow.id < top - keep)).rowcount
+        top_r = s.scalar(select(func.max(RiskScore.id))) or 0
+        n2 = s.execute(delete(RiskScore).where(RiskScore.id < top_r - keep)).rowcount
+    if n1 or n2:
+        log.info("retention: pruned %d windows and %d scores older than %g h", n1, n2, hours)
+
+
 def main():
     sc = Scorer()
     n_total, t_last, polls = 0, time.time(), 0
@@ -232,6 +245,8 @@ def main():
             polls += 1
             if polls % 30 == 0:
                 sc.reload_baselines()
+            if config.RETENTION_HOURS and polls % 300 == 0:
+                prune(config.RETENTION_HOURS)
             if time.time() - t_last > 60:
                 log.info("windows scored: %d", n_total)
                 t_last = time.time()
