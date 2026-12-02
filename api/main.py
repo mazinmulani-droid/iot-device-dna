@@ -100,7 +100,27 @@ def health():
     out["broker"] = "connected" if link.client is not None else "offline"
     out["simulator_online"] = s["simulator_online"]
     out["sim_clock"] = s.get("clock")
+    out.update(version_info())
     return out
+
+
+@lru_cache
+def version_info():
+    """App version, git build and model training time (read once)."""
+    import subprocess
+    try:
+        sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=config.ROOT, capture_output=True,
+                             text=True, timeout=2).stdout.strip() or None
+    except Exception:  # git missing / not a repo
+        sha = None
+    trained = None
+    try:
+        trained = json.load(open(config.REPORT_DIR / "results.json")).get("trained_at")
+    except Exception:
+        pass
+    if trained is None and (config.MODELS_DIR / "dna_bundle.joblib").exists():
+        trained = datetime.fromtimestamp((config.MODELS_DIR / "dna_bundle.joblib").stat().st_mtime).strftime("%Y-%m-%d")
+    return {"version": app.version, "build": sha, "model_trained": trained}
 
 
 @app.get("/stats", tags=["system"])

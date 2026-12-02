@@ -47,6 +47,14 @@ python -m services.attack --list
 ```
 
 Options: `./run.sh --reset` (wipe history), `--no-sim` (no simulator), `--no-browser`.
+The launcher supervises every service and restarts one that crashes (with back-off), and the simulator
+clock resumes from the last stored minute.
+
+### Dashboard tips
+* `⌘K` / `Ctrl+K` (or `/`) opens the command palette: jump to any device or section, export, inject an attack.
+* `a` opens the attack dialog, `Esc` closes the device panel. A device panel has a shareable URL (`#device=LK-02`).
+* The bottom status bar shows measured API latency, database, broker, scorer lag and the running build.
+* Incidents and per-device feature windows export to CSV from the dashboard.
 
 ### Requirements
 Python 3.10+ (3.12 recommended). Nothing else: PostgreSQL 16 runs embedded (`pgserver`) and the MQTT

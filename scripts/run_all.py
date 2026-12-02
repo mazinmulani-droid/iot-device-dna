@@ -16,6 +16,7 @@ from dna.detectors import BUNDLE_FILE
 from services.broker import broker_running
 
 PY = sys.executable
+sys.stdout.reconfigure(line_buffering=True)   # supervisor messages appear immediately, even when piped
 
 
 def step(msg):
@@ -121,13 +122,25 @@ def main():
 
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
+    # supervise: restart a crashed service with back-off (max 5 restarts per service per 10 minutes)
+    restarts = {}
     while True:
         time.sleep(2)
-        for name, p in procs:
-            if p.poll() is not None and not stopping:
-                print(f"  ! {name} exited with code {p.returncode} - see {config.LOG_DIR / (name + '.log')}")
-                procs.remove((name, p))
+        for i, (name, p) in enumerate(procs):
+            if p.poll() is None or stopping:
+                continue
+            log_path = config.LOG_DIR / (name + ".log")
+            recent = [t for t in restarts.get(name, []) if time.time() - t < 600]
+            if len(recent) >= 5:
+                print(f"  ! {name} keeps exiting (code {p.returncode}); giving up - see {log_path}")
+                procs.pop(i)
                 break
+            delay = 2 ** len(recent)
+            print(f"  ! {name} exited with code {p.returncode}; restarting in {delay}s - see {log_path}")
+            time.sleep(delay)
+            restarts[name] = recent + [time.time()]
+            procs[i] = start(name, p.args[1:])
+            break
 
 
 if __name__ == "__main__":

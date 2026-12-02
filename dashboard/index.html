@@ -21,6 +21,7 @@
         <svg class="brand-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5l10 5.5-10 5.5z"/></svg>
         <span class="brand-name">iot-device-dna</span>
       </a>
+      <span class="env" title="Simulated smart-campus environment: telemetry comes from the device simulator">sim</span>
       <nav class="nav-links" aria-label="Sections">
         <a href="#fleet" data-spy="fleet">fleet</a>
         <a href="#devices" data-spy="devices">devices</a>
@@ -29,6 +30,7 @@
         <a href="/docs" target="_blank" rel="noopener">api&nbsp;→</a>
       </nav>
       <div class="nav-right">
+        <button class="kbd-btn" id="open-palette" aria-label="Open command palette" aria-keyshortcuts="Meta+K Control+K"><span>search</span><kbd id="kbd-mod">⌘K</kbd></button>
         <span class="live" id="live-state" title="Simulator status"><span class="live-dot" aria-hidden="true">●</span> <span id="live-text">connecting</span></span>
         <span class="clock" id="sim-clock" title="Simulated campus clock">--:--</span>
         <button class="btn btn-primary" id="open-attack" aria-label="Inject attack" aria-keyshortcuts="A"><span class="hide-xs">inject </span>attack <span aria-hidden="true">→</span></button>
@@ -43,14 +45,18 @@
     </div>
   </div>
 
+  <div class="conn" id="conn" role="alert" hidden>
+    <div class="conn-inner"><span id="conn-text">connection to the api lost · retrying</span><button class="btn-link" id="conn-retry">retry now</button></div>
+  </div>
+
   <main id="top">
     <!-- ======================= hero ======================= -->
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
         <div class="prompt">~/nitkkr/smart-campus <span class="muted">$</span> dna watch --fleet</div>
         <h1 class="display" id="hero-title" aria-label="Every device has a DNA. We watch for mutations.">
-          <span class="tline"><span class="ghost" aria-hidden="true">Every device has a DNA.</span><span class="typed" id="typed-1" aria-hidden="true"></span></span>
-          <span class="tline"><span class="ghost" aria-hidden="true">We watch for mutations.</span><span class="typed" id="typed-2" aria-hidden="true"></span></span>
+          <span class="tline"><span class="ghost" aria-hidden="true">Every device has a DNA.<span class="cursor"></span></span><span class="typed" id="typed-1" aria-hidden="true"></span></span>
+          <span class="tline"><span class="ghost" aria-hidden="true">We watch for mutations.<span class="cursor"></span></span><span class="typed" id="typed-2" aria-hidden="true"></span></span>
         </h1>
         <p class="lede">Every device learns a behavioural fingerprint from how it talks: how often, how much, how
           regularly and to whom. When that fingerprint drifts, the fleet risk score rises and an incident opens.</p>
@@ -70,25 +76,25 @@
     <!-- ======================= KPIs ======================= -->
     <section class="kpis" aria-label="Fleet summary">
       <article class="kpi" id="kpi-online">
-        <div class="tag">devices online</div>
+        <div class="tag">devices online <button class="help" data-tip="Devices whose telemetry reached the collector in the last 30 s. Grid: one column per class, one cell per device; orange = high or critical risk." aria-label="About devices online">?</button></div>
         <div class="kpi-val"><span data-ticker="online">0</span><span class="kpi-unit">/24</span></div>
         <div class="kpi-viz matrix" id="kpi-matrix" role="img" aria-label="Device status by class"></div>
         <div class="kpi-sub" id="kpi-online-sub">waiting for telemetry</div>
       </article>
       <article class="kpi" id="kpi-inc">
-        <div class="tag">active incidents</div>
+        <div class="tag">active incidents <button class="help" data-tip="Open or acknowledged incidents. Chart: windows that raised a 2-of-3 alert per sim-minute, last hour." aria-label="About active incidents">?</button></div>
         <div class="kpi-val"><span data-ticker="incidents">0</span></div>
         <div class="kpi-viz" id="kpi-inc-viz" role="img" aria-label="Alerting windows per minute"></div>
         <div class="kpi-sub" id="kpi-inc-sub">—</div>
       </article>
       <article class="kpi" id="kpi-risk">
-        <div class="tag">fleet peak risk</div>
+        <div class="tag">fleet peak risk <button class="help" data-tip="Highest current 0-100 risk score in the fleet. Risk = anomaly evidence weighted by criticality + fingerprint mismatch. Dashed line = high (60)." aria-label="About fleet peak risk">?</button></div>
         <div class="kpi-val"><span data-ticker="maxrisk" data-dec="1">0</span><span class="kpi-unit">/100</span></div>
         <div class="kpi-viz" id="kpi-risk-viz" role="img" aria-label="Fleet peak risk per minute"></div>
         <div class="kpi-sub" id="kpi-risk-sub">—</div>
       </article>
       <article class="kpi" id="kpi-scored">
-        <div class="tag">windows scored</div>
+        <div class="tag">windows scored <button class="help" data-tip="One-minute behavioural windows scored by the ensemble since the database was created. Chart: anomalous windows per sim-minute." aria-label="About windows scored">?</button></div>
         <div class="kpi-val"><span data-ticker="scored">0</span></div>
         <div class="kpi-viz" id="kpi-scored-viz" role="img" aria-label="Anomalous windows per minute"></div>
         <div class="kpi-sub" id="kpi-scored-sub">—</div>
@@ -99,7 +105,7 @@
     <section id="fleet" class="section reveal" aria-labelledby="fleet-title">
       <div class="section-head">
         <div><div class="tag"><span class="idx">01</span> fleet activity · last 90 sim-minutes</div><h2 id="fleet-title">Anomalous windows per minute</h2></div>
-        <div class="legend mono-sm"><span class="lg-bar"></span> anomalous windows <span class="lg-line"></span> peak risk</div>
+        <div class="legend mono-sm"><span class="lg-bar"></span> anomalous windows <span class="lg-line"></span> peak risk <span class="fresh" data-fresh="timeline"></span></div>
       </div>
       <div class="fleet-grid">
         <div class="panel panel-bars">
@@ -121,11 +127,12 @@
 
       <div class="section-head mt-40">
         <div><div class="tag"><span class="idx">01b</span> risk heat-map · peak per bucket · click a cell to open the device</div><h2>Fleet risk over time</h2></div>
+        <div class="head-tools"><span class="fresh" data-fresh="heatmap"></span>
         <div class="seg" role="group" aria-label="Heat-map range">
           <button class="seg-btn" data-range="180" aria-pressed="true">3h</button>
           <button class="seg-btn" data-range="720" aria-pressed="false">12h</button>
           <button class="seg-btn" data-range="1440" aria-pressed="false">24h</button>
-        </div>
+        </div></div>
       </div>
       <div class="panel panel-flush"><div id="heatmap" class="chart chart-heat"></div></div>
     </section>
@@ -146,6 +153,7 @@
           </div>
           <div class="dp-actions">
             <a class="link-arrow" id="dp-incident" href="#incidents" hidden>open incident →</a>
+            <button class="btn btn-ghost btn-sm" id="dp-export">export windows ↓</button>
             <span class="retrain" id="dp-retrain-wrap">
               <button class="btn btn-ghost btn-sm" id="dp-retrain">retrain baseline →</button>
             </span>
@@ -174,11 +182,13 @@
     <section id="incidents" class="section reveal" aria-labelledby="incidents-title">
       <div class="section-head">
         <div><div class="tag"><span class="idx">03</span> incident log</div><h2 id="incidents-title">What the fleet is telling us</h2></div>
+        <div class="head-tools"><span class="fresh" data-fresh="incidents"></span>
+        <button class="btn btn-ghost btn-sm" id="export-incidents">export csv ↓</button>
         <div class="seg" role="group" aria-label="Incident filter">
           <button class="seg-btn" data-status="active" aria-pressed="true">active <span class="cnt" id="cnt-active"></span></button>
           <button class="seg-btn" data-status="all" aria-pressed="false">all <span class="cnt" id="cnt-all"></span></button>
           <button class="seg-btn" data-status="resolved" aria-pressed="false">resolved <span class="cnt" id="cnt-resolved"></span></button>
-        </div>
+        </div></div>
       </div>
       <div class="incidents" id="incident-list"></div>
       <div class="more-row"><button type="button" class="btn btn-ghost btn-sm" id="incident-more" hidden>show all →</button></div>
@@ -227,7 +237,7 @@
       </div>
       <div>
         <div class="tag">shortcuts</div>
-        <p class="mono-sm"><kbd>a</kbd> inject attack<br><kbd>esc</kbd> close panel</p>
+        <p class="mono-sm"><kbd>⌘K</kbd> command palette<br><kbd>a</kbd> inject attack<br><kbd>esc</kbd> close panel</p>
       </div>
     </div>
   </footer>
@@ -250,6 +260,27 @@
       <div class="active-attacks" id="active-attacks"></div>
     </form>
   </dialog>
+
+  <!-- ======================= command palette ======================= -->
+  <dialog class="palette" id="palette" aria-label="Command palette">
+    <div class="pal-input"><span class="muted">&gt;</span><input id="pal-q" type="text" placeholder="jump to a device, section or action…" autocomplete="off" spellcheck="false" aria-controls="pal-list" aria-activedescendant=""></div>
+    <ul class="pal-list" id="pal-list" role="listbox"></ul>
+    <div class="pal-foot mono-sm"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>enter</kbd> run</span><span><kbd>esc</kbd> close</span></div>
+  </dialog>
+
+  <!-- ======================= status bar ======================= -->
+  <div class="statusbar" id="statusbar" role="status" aria-label="System status">
+    <div class="sb-inner">
+      <span class="sb-item" id="sb-state"><span class="sb-dot">●</span> connecting</span>
+      <span class="sb-item" id="sb-api">api —</span>
+      <span class="sb-item hide-md" id="sb-db">db —</span>
+      <span class="sb-item hide-md" id="sb-broker">broker —</span>
+      <span class="sb-item hide-sm" id="sb-lag">scorer lag —</span>
+      <span class="sb-spacer"></span>
+      <span class="sb-item hide-sm" id="sb-build">build —</span>
+      <span class="sb-item" id="sb-updated">—</span>
+    </div>
+  </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

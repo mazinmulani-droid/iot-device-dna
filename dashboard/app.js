@@ -40,11 +40,12 @@
   function tween(el, to, dec = 0) {
     const from = parseFloat(el.dataset.v || "0");
     el.dataset.v = to;
-    if (REDUCED || from === to) { el.textContent = fmt(to, dec); return; }
+    const out = (v) => (dec === 0 && Math.abs(v) >= 1000 ? Math.round(v).toLocaleString("en-US") : fmt(v, dec));
+    if (REDUCED || from === to) { el.textContent = out(to); return; }
     const t0 = performance.now(), dur = 600;
     const step = (now) => {
       const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
-      el.textContent = fmt(from + (to - from) * e, dec);
+      el.textContent = out(from + (to - from) * e);
       if (p < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -195,10 +196,8 @@
     $("#banner-text").textContent = atk.length
       ? `> demo attack running: ${atk.join(" · ")}`
       : `> streaming ${s.devices} devices over MQTT · ensemble AUC ${fmt(m.auc, 3)} · F1 ${fmt(m.f1_smoothed, 3)} · ${m.episodes_detected}/${m.episodes} test episodes detected`;
-    try {
-      const h = await api("/health");
-      $("#hs-lag").textContent = h.scorer_lag_windows == null ? "—" : `${h.scorer_lag_windows} windows`;
-    } catch (_) { $("#hs-lag").textContent = "—"; }
+    tabBadge(s.active_incidents, elevated);
+    stamp("stats");
   }
 
   function renderMatrix(devs) {
@@ -338,7 +337,7 @@
   async function loadDevices() {
     const devs = await api("/devices");
     state.devices = devs;
-    if (!$(".dev")) buildGrid(devs);
+    if (!$(".dev[data-id]")) buildGrid(devs);   // replaces the first-paint skeletons
     let online = 0;
     devs.forEach((d) => {
       const hist = (state.history[d.device_id] ||= []);
@@ -367,11 +366,13 @@
     $("#device-panel").hidden = true;
     $$(".dev").forEach((b) => b.setAttribute("aria-pressed", "false"));
     resetRetrain();
+    if (location.hash.startsWith("#device=")) history.replaceState(null, "", location.pathname + location.search);
   }
   async function selectDevice(id, scroll = false) {
     if (!state.devices.some((d) => d.device_id === id)) return;
     const changed = state.selected !== id;
     state.selected = id;
+    if (location.hash !== `#device=${id}`) history.replaceState(null, "", `${location.pathname}${location.search}#device=${encodeURIComponent(id)}`);
     if (changed) { state.fpCache = null; resetRetrain(); }
     $("#device-panel").hidden = false;
     $$(".dev").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.id === id)));
@@ -610,22 +611,200 @@
   document.addEventListener("keydown", (e) => {
     const t = e.target instanceof Element ? e.target : null;
     if ((t && t.closest("input, select, textarea, [contenteditable]")) || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === "a" && !$("#attack-modal").open) { e.preventDefault(); openAttack(); }
-    if (e.key === "Escape" && state.selected && !$("#attack-modal").open) closePanel();
+    if (e.key === "a" && !anyModal()) { e.preventDefault(); openAttack(); }
+    if (e.key === "/" && !anyModal()) { e.preventDefault(); openPalette(); }
+    if (e.key === "Escape" && state.selected && !anyModal()) closePanel();
   });
+  // ⌘K / Ctrl+K works even while typing
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("#palette").open ? $("#palette").close() : openPalette(); }
+  });
+  const anyModal = () => $("#attack-modal").open || $("#palette").open;
 
-  // ------------------------------------------------------------------ main loop
+  // ------------------------------------------------------------------ freshness ("updated 3s ago")
+  const stamps = {};
+  function stamp(key) { stamps[key] = Date.now(); }
+  function ago(ms) { const s = Math.round(ms / 1000); return s < 2 ? "just now" : s < 60 ? `${s}s ago` : `${Math.round(s / 60)}m ago`; }
+  setInterval(() => {
+    $$("[data-fresh]").forEach((el) => {
+      const t = stamps[el.dataset.fresh];
+      el.textContent = t ? `updated ${ago(Date.now() - t)}` : "";
+      el.classList.toggle("stale", !!t && Date.now() - t > state.period * 4);
+    });
+    const t = stamps.stats;
+    $("#sb-updated").textContent = t ? `updated ${ago(Date.now() - t)}` : "—";
+  }, 1000);
+
+  // ------------------------------------------------------------------ status bar (measured, not decorative)
+  async function loadHealth() {
+    const t0 = performance.now();
+    const h = await api("/health");
+    const ms = Math.round(performance.now() - t0);
+    const okDb = typeof h.database === "string" && !h.database.startsWith("error");
+    const okBroker = h.broker === "connected";
+    const okSim = !!h.simulator_online;
+    const lag = h.scorer_lag_windows;
+    const issues = [!okDb && "database", !okBroker && "broker", !okSim && "simulator", lag > 48 && "scorer behind"].filter(Boolean);
+    const st = $("#sb-state");
+    st.className = `sb-item ${issues.length ? "bad" : "ok"}`;
+    st.innerHTML = `<span class="sb-dot">●</span> ${issues.length ? "degraded: " + issues.join(", ") : "all systems operational"}`;
+    $("#sb-api").innerHTML = `api <b>${ms} ms</b>`;
+    $("#sb-db").innerHTML = `db <b>${okDb ? esc(h.database.replace(/ on .*/, "").toLowerCase()) : "error"}</b>`;
+    $("#sb-broker").innerHTML = `broker <b>${okBroker ? "connected" : "offline"}</b>`;
+    $("#sb-lag").innerHTML = `scorer lag <b>${lag ?? "—"}</b>`;
+    $("#sb-build").innerHTML = `v${esc(h.version || "?")} · build <b>${esc(h.build || "local")}</b> · model ${esc(h.model_trained || "—")}`;
+    $("#hs-lag").textContent = lag == null ? "—" : `${lag} windows`;
+  }
+
+  // ------------------------------------------------------------------ tab title + favicon badge
+  const ICON = (dot) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='#000'/><path d='M3 3l8 5-8 5z' fill='${dot ? "#eeeeee" : "#da5c2c"}'/>${dot ? "<circle cx='12.5' cy='3.5' r='3.5' fill='#da5c2c'/>" : ""}</svg>`)}`;
+  let lastBadge = null;
+  function tabBadge(active, elevated) {
+    const key = `${active}|${elevated > 0}`;
+    if (key === lastBadge) return;
+    lastBadge = key;
+    document.title = active ? `(${active}) IoT Device DNA` : "IoT Device DNA";
+    $('link[rel="icon"]').href = ICON(active > 0);
+  }
+
+  // ------------------------------------------------------------------ CSV export (data straight from the API)
+  function downloadCSV(name, rows, cols) {
+    const cell = (v) => { const s = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const csv = [cols.join(","), ...rows.map((r) => cols.map((c) => cell(r[c])).join(","))].join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast(`exported ${rows.length} rows → ${name}`);
+  }
+  async function exportIncidents() {
+    const rows = await api("/alerts?status=all&limit=1000");
+    downloadCSV(`incidents-${new Date().toISOString().slice(0, 10)}.csv`, rows,
+      ["id", "device_id", "device_type", "location", "status", "level", "peak_risk", "suspected_cause", "start_sim_t", "last_sim_t", "window_count", "start_ts", "end_ts", "truth_label", "recommendation", "note", "top_features"]);
+  }
+  async function exportWindows() {
+    if (!state.selected) return;
+    const rows = await api(`/devices/${state.selected}/windows?limit=1440`);
+    const cols = rows.length ? Object.keys(rows[0]) : [];
+    downloadCSV(`${state.selected}-windows.csv`, rows, cols);
+  }
+  $("#export-incidents").addEventListener("click", () => exportIncidents().catch((e) => toast(`export failed: ${e.message}`)));
+  $("#dp-export").addEventListener("click", () => exportWindows().catch((e) => toast(`export failed: ${e.message}`)));
+
+  // ------------------------------------------------------------------ command palette
+  const SECTIONS = [["fleet", "fleet activity & heat-map"], ["devices", "device registry"], ["incidents", "incident log"], ["evaluation", "offline evaluation"]];
+  function paletteItems() {
+    const items = [];
+    items.push({ grp: "actions", ic: "+", label: "inject an attack", sub: "a", run: openAttack });
+    items.push({ grp: "actions", ic: "↓", label: "export incidents as csv", sub: "", run: () => exportIncidents().catch((e) => toast(e.message)) });
+    if (state.selected) items.push({ grp: "actions", ic: "↓", label: `export ${state.selected} windows as csv`, sub: "", run: () => exportWindows().catch((e) => toast(e.message)) });
+    items.push({ grp: "actions", ic: "!", label: "show active incidents", sub: "", run: () => setIncFilter("active") });
+    items.push({ grp: "actions", ic: "✓", label: "show resolved incidents", sub: "", run: () => setIncFilter("resolved") });
+    items.push({ grp: "actions", ic: "↗", label: "open rest api docs", sub: "/docs", run: () => window.open("/docs", "_blank", "noopener") });
+    SECTIONS.forEach(([id, label]) => items.push({ grp: "go to", ic: "#", label, sub: `#${id}`, run: () => { const el = document.getElementById(id); el.classList.add("in"); el.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth" }); } }));
+    [...state.devices].sort((a, b) => (b.risk ?? 0) - (a.risk ?? 0)).forEach((d) => items.push({
+      grp: "devices", ic: RANK[d.level] >= 2 ? "!" : "·", label: `${d.device_id} · ${d.device_type}`,
+      sub: `${d.location} · risk ${fmt(d.risk, 1)}`, key: `${d.device_id} ${d.device_type} ${d.location} ${d.level}`, run: () => selectDevice(d.device_id, true),
+    }));
+    return items;
+  }
+  function setIncFilter(s) {
+    state.incStatus = s; state.firstInc = true;
+    $$("[data-status]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.status === s)));
+    loadIncidents().catch(() => {});
+    const el = $("#incidents"); el.classList.add("in"); el.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth" });
+  }
+  let palItems = [], palSel = 0;
+  function renderPalette() {
+    const q = $("#pal-q").value.trim().toLowerCase();
+    const terms = q.split(/\s+/).filter(Boolean);
+    const all = paletteItems();
+    palItems = terms.length ? all.filter((it) => terms.every((t) => `${it.label} ${it.sub} ${it.key || ""}`.toLowerCase().includes(t))) : all;
+    palSel = Math.min(palSel, Math.max(0, palItems.length - 1));
+    const hl = (s) => { let out = esc(s); terms.forEach((t) => { out = out.replace(new RegExp(`(${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "ig"), "<mark>$1</mark>"); }); return out; };
+    let grp = "", html = "";
+    palItems.forEach((it, i) => {
+      if (it.grp !== grp) { grp = it.grp; html += `<li class="grp" role="presentation">${grp}</li>`; }
+      html += `<li class="it" role="option" id="pal-${i}" data-i="${i}" aria-selected="${i === palSel}"><span class="ic">${esc(it.ic)}</span><span>${hl(it.label)}</span><span class="sub">${esc(it.sub)}</span></li>`;
+    });
+    $("#pal-list").innerHTML = html || '<li class="none">&gt; no matches</li>';
+    $("#pal-q").setAttribute("aria-activedescendant", palItems.length ? `pal-${palSel}` : "");
+    const sel = $(`#pal-${palSel}`); if (sel) sel.scrollIntoView({ block: "nearest" });
+  }
+  function openPalette() {
+    if ($("#attack-modal").open) return;
+    $("#pal-q").value = ""; palSel = 0;
+    renderPalette();
+    $("#palette").showModal();
+    $("#pal-q").focus();
+  }
+  function runPalette(i) {
+    const it = palItems[i];
+    if (!it) return;
+    $("#palette").close();
+    setTimeout(() => it.run(), 60);
+  }
+  $("#pal-q").addEventListener("input", () => { palSel = 0; renderPalette(); });
+  $("#pal-q").addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); palSel = Math.min(palItems.length - 1, palSel + 1); renderPalette(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); palSel = Math.max(0, palSel - 1); renderPalette(); }
+    else if (e.key === "Enter") { e.preventDefault(); runPalette(palSel); }
+  });
+  $("#pal-list").addEventListener("mousemove", (e) => { const li = e.target.closest(".it"); if (li && +li.dataset.i !== palSel) { palSel = +li.dataset.i; $$("#pal-list .it").forEach((x) => x.setAttribute("aria-selected", String(+x.dataset.i === palSel))); } });
+  $("#pal-list").addEventListener("click", (e) => { const li = e.target.closest(".it"); if (li) runPalette(+li.dataset.i); });
+  $("#palette").addEventListener("click", (e) => { if (e.target === $("#palette")) $("#palette").close(); });   // click on backdrop
+  $("#open-palette").addEventListener("click", openPalette);
+  if (!/Mac|iPhone|iPad/.test(navigator.platform)) $("#kbd-mod").textContent = "Ctrl K";
+
+  // ------------------------------------------------------------------ skeletons for the first paint
+  function skeletons() {
+    $("#device-grid").innerHTML = CLASSES.map(([t, p]) => `<div class="class-col"><div class="class-head"><b>${t}</b><span>${p}-01…04</span></div>${'<div class="dev skel"></div>'.repeat(4)}</div>`).join("");
+    $("#event-tail").innerHTML = Array.from({ length: 8 }, (_, i) => `<li class="skel-line" style="width:${60 + ((i * 37) % 35)}%"></li>`).join("");
+    $("#heatmap").innerHTML = '<div class="chart-empty">&gt; loading heat-map…</div>';
+  }
+
+  // ------------------------------------------------------------------ deep link: #device=ID
+  async function openFromHash() {
+    const m = location.hash.match(/^#device=([\w-]+)/);
+    if (m && state.devices.length && state.selected !== m[1]) await selectDevice(decodeURIComponent(m[1]), true);
+  }
+  addEventListener("hashchange", () => openFromHash().catch(() => {}));
+
+  // ------------------------------------------------------------------ main loop (with connection banner + backoff)
+  let failures = 0, retryTimer = null;
   async function loop() {
+    clearTimeout(retryTimer);
     state.tick++;
-    const jobs = [loadStats(), loadDevices(), loadTimeline(), loadIncidents(), loadEvents()];
-    if (state.tick % 5 === 1) jobs.push(loadHeatmap());
+    const jobs = [loadStats(), loadDevices(), loadTimeline(), loadIncidents(), loadEvents(), loadHealth()];
+    if (state.tick % 5 === 1) jobs.push(loadHeatmap().then(() => stamp("heatmap")));
     if (state.selected) jobs.push(loadDevicePanel());
     if ($("#attack-modal").open) jobs.push(refreshAttacks());
     const res = await Promise.allSettled(jobs);
-    if (res.every((r) => r.status === "rejected")) { $("#live-state").classList.remove("on"); $("#live-text").textContent = "api offline"; }
-    setTimeout(loop, state.period);
+    const down = res.every((r) => r.status === "rejected");
+    if (!down) {
+      if (res[2].status === "fulfilled") stamp("timeline");
+      if (res[3].status === "fulfilled") stamp("incidents");
+      if (state.tick <= 2 || !state.deepLinked) { state.deepLinked = true; openFromHash().catch(() => {}); }
+    }
+    failures = down ? failures + 1 : 0;
+    const conn = $("#conn");
+    let wait = state.period;
+    if (down) {
+      wait = Math.min(30000, state.period * 2 ** Math.min(failures, 4));
+      conn.hidden = false;
+      $("#conn-text").textContent = `connection to the api lost · retrying in ${Math.round(wait / 1000)}s (attempt ${failures})`;
+      $("#live-state").classList.remove("on"); $("#live-text").textContent = "api offline";
+      const st = $("#sb-state"); st.className = "sb-item bad"; st.innerHTML = '<span class="sb-dot">●</span> api unreachable';
+    } else if (!conn.hidden) {
+      conn.hidden = true;
+      toast("connection restored");
+    }
+    retryTimer = setTimeout(loop, wait);
   }
+  $("#conn-retry").addEventListener("click", () => { $("#conn-text").textContent = "retrying…"; loop(); });
 
+  skeletons();
   typewriter();
   arrowField();
   reveal();
