@@ -88,19 +88,13 @@
       const key = `${cols}x${rows}`;
       if (key === lastKey) return;
       lastKey = key;
-      const mid = (rows - 1) / 2, period = 6, step = 2.4 / period;
       let html = "";
       for (let r = 0; r < rows; r++) {
-        const off = Math.round(Math.abs(r - mid));      // chevron: rows further from the middle lag behind
         let line = "";
         for (let c = 0; c < cols; c++) {
-          const ph = (((c + off) % period) + period) % period;
-          if (ph === 0 || ph === 1) {                    // two-glyph stroke per chevron
-            const delay = (-((c + off) % (period * 4)) * step).toFixed(2);
-            line += `<i class="${ph ? "b" : ""}" style="animation-delay:${delay}s">&gt;</i>`;
-          } else {
-            line += " ";
-          }
+          // scattered diagonal ">" field; staggered delays make a wave sweep across it
+          const on = ((c + r) % 4 === 0) || ((c * 3 + r * 5) % 11 === 0);
+          line += on ? `<i style="animation-delay:${(-(c * 0.07) + r * 0.035).toFixed(2)}s">&gt;</i>` : " ";
         }
         html += `<span class="row">${line}</span>`;
       }

@@ -106,7 +106,6 @@ main { max-width: var(--page-max-width); margin: 0 auto; padding: 0 16px; }
           mask-image: linear-gradient(90deg, rgba(0,0,0,.35), #000 18%, #000 82%, transparent); }
 .arrow-field .row { display: block; height: 18px; }
 .arrow-field i { font-style: normal; color: var(--color-slate); animation: stream 2.4s linear infinite; }
-.arrow-field i.b { color: var(--color-iron); }
 
 /* ------------------------------------------------------------------ KPIs */
 .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
@@ -227,7 +226,7 @@ main { max-width: var(--page-max-width); margin: 0 auto; padding: 0 16px; }
 .reveal.in { opacity: 1; transform: none; }
 @keyframes blink { 50% { opacity: 0; } }
 @keyframes pulse { 50% { opacity: .35; } }
-@keyframes stream { 0%, 100% { color: var(--color-iron); } 8% { color: var(--color-ash); } 22% { color: var(--color-slate); } 40% { color: var(--color-iron); } }
+@keyframes stream { 0%, 100% { color: var(--color-slate); } 10% { color: var(--color-ash); } 20% { color: var(--color-slate); } }
 @keyframes slide-in { from { transform: translateX(8px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes rise { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes flash { 0% { background: var(--color-slate); } 100% { background: var(--color-carbon); } }
