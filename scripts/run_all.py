@@ -43,6 +43,17 @@ def wait_port(host, port, timeout=20):
     return False
 
 
+def last_sim_minute():
+    """Absolute tick to resume from: the newest stored window's minute (None for an empty database)."""
+    try:
+        from sqlalchemy import text
+        from dna.db.session import engine
+        with engine().connect() as c:
+            return c.execute(text("select sim_t from feature_windows order by id desc limit 1")).scalar()
+    except Exception:
+        return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-sim", action="store_true", help="do not start the device simulator")
@@ -58,6 +69,12 @@ def main():
     init = [PY, "-m", "scripts.init_db"] + (["--reset"] if a.reset else [])
     if subprocess.run(init, cwd=config.ROOT).returncode != 0:
         sys.exit("database initialisation failed")
+
+    import os
+    if not a.reset and "SIM_START_MINUTE" not in os.environ:
+        last = last_sim_minute()
+        if last is not None:            # continue the campus clock where the previous run stopped
+            os.environ["SIM_START_MINUTE"] = str(last + 1)
 
     procs = []
     step("Starting services ...")

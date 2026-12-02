@@ -97,6 +97,15 @@ def test_fleet_views(client):
     assert tl and {"anomalous", "alerts", "max_risk"} <= set(tl[0])
 
 
+def test_events_feed(client):
+    ev = client.get("/events", params={"limit": 30}).json()
+    assert ev, "the Mirai scan should produce events"
+    assert {"kind", "ts", "sim_t", "device_id", "text"} <= set(ev[0])
+    assert any(e["kind"] == "incident" and e["device_id"] == "CAM-02" for e in ev)
+    ts = [e["ts"] for e in ev]
+    assert ts == sorted(ts, reverse=True), "events must be newest first"
+
+
 def test_evaluation_and_dashboard(client):
     ev = client.get("/evaluation").json()
     assert ev["anomaly"]["Ensemble (IF+AE+DNA)"]["F1_s"] > 0.9

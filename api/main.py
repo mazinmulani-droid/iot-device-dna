@@ -300,12 +300,13 @@ def retrain(body: RetrainRequest, db: Session = Depends(get_session)):
 @app.get("/fleet/heatmap", tags=["fleet"])
 def heatmap(minutes: int = Query(180, ge=10, le=4320), bucket: int = Query(10, ge=1, le=120)):
     """Peak risk per device per `bucket` simulated minutes over the last `minutes`."""
-    df = _df("select device_id, sim_t, risk from risk_scores where id > "
+    df = _df("select id, device_id, sim_t, risk from risk_scores where id > "
              "(select coalesce(max(id),0) - :n from risk_scores)", n=minutes * 24)
     if df.empty:
         return {"devices": [], "buckets": [], "z": []}
     df["b"] = (df.sim_t // bucket) * bucket
     pv = df.pivot_table(index="device_id", columns="b", values="risk", aggfunc="max")
+    pv = pv[df.groupby("b").id.max().sort_values().index]   # arrival order (the sim clock can restart/loop)
     order = [d for t in sim.TYPES for d in sorted(pv.index) if d.startswith(sim.PREFIX[t] + "-")]
     pv = pv.reindex(order)
     labels = [f"D{b // 1440 + 1} {(b % 1440) // 60:02d}:{b % 60:02d}" for b in pv.columns]
@@ -318,8 +319,42 @@ def timeline(minutes: int = Query(90, ge=5, le=1440)):
     """Per-minute fleet summary: anomalous windows, alerts and peak risk."""
     df = _df("select sim_t, count(*) filter (where anomalous) anomalous, count(*) filter (where alert) alerts, "
              "max(risk) max_risk, avg(risk) mean_risk from risk_scores where id > "
-             "(select coalesce(max(id),0) - :n from risk_scores) group by sim_t order by sim_t", n=minutes * 24)
+             "(select coalesce(max(id),0) - :n from risk_scores) group by sim_t order by max(id)", n=minutes * 24)
     return _records(df.round(2))
+
+
+@app.get("/events", tags=["fleet"])
+def events(limit: int = Query(40, ge=1, le=200), minutes: int = Query(180, ge=10, le=4320)):
+    """Recent fleet events, newest first (by wall-clock time): incident lifecycle and risk-level changes."""
+    out = []
+    lv = _df("select device_id, sim_t, ts, risk, level, prev from ("
+             " select device_id, sim_t, ts, risk, level, lag(level) over (partition by device_id order by id) prev"
+             " from risk_scores where id > (select coalesce(max(id),0) - :n from risk_scores)) x "
+             "where prev is not null and prev <> level order by ts desc limit :lim", n=minutes * 24, lim=limit)
+    for r in lv.itertuples():
+        up = LEVEL_ORDER[r.level] > LEVEL_ORDER[r.prev]
+        out.append({"kind": "level", "ts": pd.Timestamp(r.ts), "sim_t": int(r.sim_t), "device_id": r.device_id,
+                    "level": r.level, "direction": "up" if up else "down",
+                    "text": f"{r.prev.lower()} -> {r.level.lower()} (risk {r.risk:.1f})"})
+    inc = _df("select id, device_id, start_ts, end_ts, updated_at, start_sim_t, last_sim_t, level, peak_risk, status, "
+              "suspected_cause from incidents order by id desc limit :lim", lim=limit)
+    for r in inc.itertuples():
+        base = {"device_id": r.device_id, "level": r.level, "incident_id": int(r.id)}
+        out.append(dict(base, kind="incident", ts=pd.Timestamp(r.start_ts), sim_t=int(r.start_sim_t),
+                        text=f"incident #{r.id} opened: {r.suspected_cause}"))
+        if r.status == "resolved":
+            out.append(dict(base, kind="resolved", ts=pd.Timestamp(r.end_ts if r.end_ts is not None else r.updated_at),
+                            sim_t=int(r.last_sim_t), text=f"incident #{r.id} resolved (peak {r.peak_risk:.1f})"))
+        elif r.status == "acknowledged":
+            out.append(dict(base, kind="ack", ts=pd.Timestamp(r.updated_at), sim_t=int(r.last_sim_t),
+                            text=f"incident #{r.id} acknowledged"))
+    order = {"incident": 0, "level": 1, "ack": 2, "resolved": 3}
+    for e in out:
+        e["ts"] = e["ts"].tz_localize("UTC") if e["ts"].tzinfo is None else e["ts"].tz_convert("UTC")
+    out.sort(key=lambda e: (-e["ts"].value, order[e["kind"]]))
+    for e in out:
+        e["ts"] = e["ts"].isoformat()
+    return out[:limit]
 
 
 # ----------------------------------------------------------------------------- simulator control
