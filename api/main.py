@@ -2,7 +2,9 @@
 
     uvicorn api.main:app --port 8000        # docs at http://127.0.0.1:8000/docs
 """
+from contextlib import asynccontextmanager
 import json
+import logging
 import secrets
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -26,16 +28,25 @@ from dna.simulation import sim
 
 from .live import link
 
-app = FastAPI(title="IoT Device DNA API",
-              description="Behavioural fingerprinting and security anomaly detection for IoT fleets.",
-              version="1.0.0")
+log = logging.getLogger("api")
 DASHBOARD_DIR = config.ROOT / "dashboard"
 
 
-@app.on_event("startup")
-def _startup():
-    engine()          # start / attach to the database once, before requests race for it
+@asynccontextmanager
+async def _lifespan(_: FastAPI):
+    try:
+        engine()          # start / attach to the database once, before requests race for it
+    except Exception as e:
+        log.error("Database engine initialization failed: %s", config.redact_secrets(str(e)))
+        raise
     link.start()
+    yield
+
+
+app = FastAPI(title="IoT Device DNA API",
+              description="Behavioural fingerprinting and security anomaly detection for IoT fleets.",
+              version="1.0.0",
+              lifespan=_lifespan)
 
 
 @lru_cache
@@ -123,7 +134,7 @@ def health():
                   "(select coalesce(max(window_id),0) from risk_scores) as lag").lag.iloc[0]
         out["scorer_lag_windows"] = int(lag)
     except Exception as e:  # pragma: no cover
-        out["database"] = f"error: {e}"
+        out["database"] = f"error: {config.redact_secrets(str(e))}"
     s = link.snapshot()
     out["broker"] = "connected" if link.client is not None else "offline"
     out["simulator_online"] = s["simulator_online"]

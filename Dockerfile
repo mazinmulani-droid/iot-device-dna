@@ -8,7 +8,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     DNA_DATA_HOME=/tmp/iot-dna \
     MPLCONFIGDIR=/tmp/mpl \
-    API_HOST=0.0.0.0
+    API_HOST=0.0.0.0 \
+    PORT=10000
 
 WORKDIR /app
 COPY requirements.txt .
@@ -18,6 +19,6 @@ COPY . .
 RUN useradd --create-home --uid 10001 app && chown -R app /app
 USER app
 
-EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD python -c "import urllib.request,os; urllib.request.urlopen(f'http://127.0.0.1:{os.getenv(\"PORT\",\"8000\")}/health', timeout=4)"
-CMD ["sh", "-c", "API_PORT=${PORT:-8000} exec python -m scripts.run_all --no-browser"]
+EXPOSE 10000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD python -c "import urllib.request,os; p=os.getenv('API_PORT') or os.getenv('PORT') or '10000'; urllib.request.urlopen(f'http://127.0.0.1:{p}/health', timeout=4)"
+CMD ["sh", "-c", "export PORT=\"${PORT:-10000}\"; export API_PORT=\"${API_PORT:-$PORT}\"; exec python -m scripts.run_all --no-browser"]

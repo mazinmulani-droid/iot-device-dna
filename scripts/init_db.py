@@ -44,20 +44,22 @@ def main(reset=False):
                 c.execute(text(f'alter table "{t}" enable row level security'))
     print("Tables:", ", ".join(sorted(inspect(eng).get_table_names())))
 
-    bundle = Bundle.load()
     with session_scope() as s:
+        existing_devs = set(s.scalars(select(Device.device_id)).all())
         for dev, tname, loc, crit in device_registry():
-            if s.get(Device, dev) is None:
+            if dev not in existing_devs:
                 s.add(Device(device_id=dev, device_type=tname, location=loc, criticality=crit))
         s.flush()
         have = set(s.scalars(select(Fingerprint.device_id)).all())
-        for dev, b in bundle.devices.items():
-            if dev in have:      # keep existing (possibly retrained) baselines
-                continue
-            s.add(Fingerprint(device_id=dev, model_version=b.version, mu=b.mu.tolist(),
-                              icov=b.icov.tolist(),
-                              profile=bundle.class_profile[b.device_type], n_windows=8640,
-                              reason="initial training", active=True))
+        if any(dev not in have for dev, *_ in device_registry()):
+            bundle = Bundle.load()
+            for dev, b in bundle.devices.items():
+                if dev in have:      # keep existing (possibly retrained) baselines
+                    continue
+                s.add(Fingerprint(device_id=dev, model_version=b.version, mu=b.mu.tolist(),
+                                  icov=b.icov.tolist(),
+                                  profile=bundle.class_profile[b.device_type], n_windows=8640,
+                                  reason="initial training", active=True))
     with session_scope() as s:
         n_dev = len(s.scalars(select(Device)).all())
         n_fp = len(s.scalars(select(Fingerprint).where(Fingerprint.active)).all())

@@ -44,10 +44,17 @@ def data_t(k: int) -> int:
 class Fleet:
     def __init__(self):
         t0 = time.time()
-        df, self.devices, _ = sim.build(inject_episodes=False)
-        df = df[df.t >= LOOP_START]
+        sim.RNG = np.random.default_rng(42)
+        self.devices = []
+        self.data = {}
+        for tname, p in sim.TYPES.items():
+            for i in range(sim.N_PER_TYPE):
+                dev = f"{sim.PREFIX[tname]}-{i + 1:02d}"
+                self.devices.append((dev, tname))
+                d = sim.simulate_device(dev, tname, p)
+                d = d[d.t >= LOOP_START]
+                self.data[dev] = {f: d[f].to_numpy().copy() for f in ALL_FIELDS}
         self.types = dict(self.devices)
-        self.data = {dev: {f: g[f].to_numpy() for f in ALL_FIELDS} for dev, g in df.groupby("device_id", sort=False)}
         self.overrides = {}          # (device, k) -> {field: value, "label": kind}
         self.attacks = []            # active/scheduled attack descriptors
         self.lock = threading.Lock()

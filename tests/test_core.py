@@ -117,3 +117,14 @@ def test_diagnosis_rules():
                  "TempHumidity").startswith("Identity mismatch")
     assert cause([("sensor_mean", 9), ("sensor_std", -3)]).startswith("Implausible")
     assert cause([("payload_std", -8.7), ("sensor_std", -4.2), ("iat_mean", 1.8)]).startswith("Stuck")
+
+
+def test_live_fleet_matches_sim_build():
+    from services.device_sim import ALL_FIELDS, LOOP_START, Fleet
+    df, devs, _ = sim.build(inject_episodes=False)
+    df = df[df.t >= LOOP_START]
+    fleet_live = Fleet()
+    assert fleet_live.devices == devs
+    for dev, grp in df.groupby("device_id", sort=False):
+        for f in ALL_FIELDS:
+            np.testing.assert_array_equal(fleet_live.data[dev][f], grp[f].to_numpy())

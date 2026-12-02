@@ -132,3 +132,45 @@ def test_evaluation_and_dashboard(client):
     assert ev["anomaly"]["Ensemble (IF+AE+DNA)"]["F1_s"] > 0.9
     assert client.get("/").status_code == 200
     assert client.post("/attacks", json={"device_id": "CAM-01", "kind": "Bogus", "minutes": 10}).status_code == 422
+
+
+def test_port_resolution_and_secret_redaction(monkeypatch):
+    monkeypatch.delenv("API_PORT", raising=False)
+    monkeypatch.delenv("PORT", raising=False)
+    assert config.resolve_api_port() == 8000
+    monkeypatch.setenv("PORT", "10000")
+    assert config.resolve_api_port() == 10000
+    monkeypatch.setenv("API_PORT", "9001")
+    assert config.resolve_api_port() == 9001
+    monkeypatch.setenv("API_PORT", "")
+    monkeypatch.setenv("PORT", "")
+    assert config.resolve_api_port() == 8000
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://postgres.proj:Sup3rSecret!@aws-0.pooler.supabase.com:5432/postgres")
+    monkeypatch.setenv("DEMO_PASSWORD", "demo-pass-99")
+    msg = ("Failed connecting to postgresql+psycopg://postgres.proj:Sup3rSecret!@aws-0.pooler.supabase.com:5432/postgres "
+           "with DEMO_PASSWORD=demo-pass-99 and raw postgresql://postgres.proj:Sup3rSecret!@aws-0.pooler.supabase.com:5432/postgres")
+    redacted = config.redact_secrets(msg)
+    assert "Sup3rSecret!" not in redacted
+    assert "demo-pass-99" not in redacted
+    assert "aws-0.pooler.supabase.com" in redacted
+
+
+def test_run_all_forwards_api_errors_without_credentials(tmp_path, monkeypatch, capsys):
+    from scripts import run_all
+    monkeypatch.setattr(config, "LOG_DIR", tmp_path)
+    monkeypatch.setenv("DATABASE_URL", "postgres://user:SecretDBPass@db.example.com:5432/postgres")
+    monkeypatch.setenv("DEMO_PASSWORD", "SecretDemoKey")
+    name, proc = run_all.start("api", [
+        "-c",
+        "import sys; sys.stderr.write('ERROR connecting postgres://user:SecretDBPass@db.example.com:5432/postgres DEMO_PASSWORD=SecretDemoKey\\n')",
+    ])
+    assert name == "api"
+    proc.wait(timeout=5)
+    proc._log_thread.join(timeout=2)
+    captured = capsys.readouterr()
+    log_text = (tmp_path / "api.log").read_text(encoding="utf-8")
+    for output in (captured.err + captured.out, log_text):
+        assert "ERROR connecting" in output
+        assert "SecretDBPass" not in output
+        assert "SecretDemoKey" not in output

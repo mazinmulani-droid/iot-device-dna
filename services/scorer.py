@@ -6,6 +6,7 @@ computes the 0-100 risk score and maintains the incident log.
 
     python -m services.scorer
 """
+import gc
 import logging
 import time
 from collections import Counter, defaultdict, deque
@@ -101,6 +102,7 @@ class Scorer:
             for inc in s.scalars(select(Incident).where(Incident.status != "resolved")):
                 st = self.state[inc.device_id]
                 st.incident_id, st.peak = inc.id, inc.peak_risk
+        gc.collect()
         log.info("Scorer ready (model v%s, resuming after window id %d)", self.bundle.meta.get("version"), self.last_id)
 
     def reload_baselines(self):

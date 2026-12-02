@@ -18,3 +18,5 @@ services:
         value: "2"
       - key: SECONDS_PER_WINDOW
         value: "2"
+      - key: API_HOST
+        value: "0.0.0.0"
