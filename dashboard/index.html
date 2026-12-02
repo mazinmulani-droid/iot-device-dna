@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IoT Device DNA</title>
+  <meta name="description" content="Live behavioural fingerprinting and anomaly detection for an IoT fleet.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23000'/%3E%3Cpath d='M4 3l8 5-8 5z' fill='%23da5c2c'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <!-- ======================= top navigation ======================= -->
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="#top" aria-label="IoT Device DNA home">
+        <svg class="brand-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5l10 5.5-10 5.5z"/></svg>
+        <span>iot-device-dna</span>
+      </a>
+      <nav class="nav-links" aria-label="Sections">
+        <a href="#fleet">fleet</a>
+        <a href="#devices">devices</a>
+        <a href="#incidents">incidents</a>
+        <a href="#evaluation">evaluation</a>
+        <a href="/docs" target="_blank" rel="noopener">api&nbsp;→</a>
+      </nav>
+      <div class="nav-right">
+        <span class="live" id="live-state"><span class="live-dot">●</span> <span id="live-text">connecting</span></span>
+        <span class="clock" id="sim-clock">--:--</span>
+        <button class="btn btn-primary" id="open-attack">inject attack <span aria-hidden="true">→</span></button>
+      </div>
+    </div>
+  </header>
+
+  <div class="banner" id="banner">
+    <div class="banner-inner">
+      <span id="banner-text">&gt; streaming 24 devices over MQTT · 17 behavioural features per window · IF + AE + DNA ensemble</span>
+      <button class="banner-close" id="banner-close" aria-label="Dismiss">×</button>
+    </div>
+  </div>
+
+  <main id="top">
+    <!-- ======================= hero ======================= -->
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="prompt">~/nitkkr/smart-campus <span class="muted">$</span> dna watch --fleet</div>
+        <h1 class="display"><span id="typed-1"></span><br><span id="typed-2"></span><span class="cursor" aria-hidden="true"></span></h1>
+        <p class="lede">Every device learns a behavioural fingerprint from how it talks: how often, how much, how
+          regularly and to whom. When that fingerprint drifts, the fleet risk score rises and an incident opens.</p>
+      </div>
+      <div class="arrow-field" id="arrow-field" aria-hidden="true"></div>
+    </section>
+
+    <!-- ======================= KPIs ======================= -->
+    <section class="kpis" aria-label="Fleet summary">
+      <div class="kpi"><div class="tag">devices online</div><div class="kpi-val"><span data-ticker="online">0</span><span class="kpi-unit">/24</span></div><div class="kpi-sub" id="kpi-online-sub">waiting for telemetry</div></div>
+      <div class="kpi"><div class="tag">active incidents</div><div class="kpi-val"><span data-ticker="incidents">0</span></div><div class="kpi-sub" id="kpi-inc-sub">—</div></div>
+      <div class="kpi"><div class="tag">fleet peak risk</div><div class="kpi-val"><span data-ticker="maxrisk" data-dec="1">0</span><span class="kpi-unit">/100</span></div><div class="kpi-sub" id="kpi-risk-sub">—</div></div>
+      <div class="kpi"><div class="tag">windows scored</div><div class="kpi-val"><span data-ticker="scored">0</span></div><div class="kpi-sub" id="kpi-scored-sub">—</div></div>
+    </section>
+
+    <!-- ======================= fleet ======================= -->
+    <section id="fleet" class="section reveal">
+      <div class="section-head">
+        <div><div class="tag">fleet activity · last 90 sim-minutes</div><h2>Anomalous windows per minute</h2></div>
+        <div class="legend mono-sm"><span class="lg-bar"></span> anomalous windows <span class="lg-line"></span> peak risk</div>
+      </div>
+      <div class="panel">
+        <div class="logbars" id="logbars" role="img" aria-label="Anomalous windows per minute"></div>
+        <div class="logbar-axis mono-sm"><span id="lb-start">—</span><span id="lb-end">now</span></div>
+      </div>
+
+      <div class="section-head mt-40">
+        <div><div class="tag">risk heat-map · peak per 10 sim-minutes</div><h2>Fleet risk over time</h2></div>
+        <div class="seg" role="tablist" aria-label="Heat-map range">
+          <button class="seg-btn" data-range="180" aria-selected="true">3h</button>
+          <button class="seg-btn" data-range="720">12h</button>
+          <button class="seg-btn" data-range="1440">24h</button>
+        </div>
+      </div>
+      <div class="panel"><div id="heatmap" class="chart chart-heat"></div></div>
+    </section>
+
+    <!-- ======================= devices ======================= -->
+    <section id="devices" class="section reveal">
+      <div class="section-head">
+        <div><div class="tag">device registry · click a device</div><h2>24 devices, 6 classes</h2></div>
+        <div class="legend mono-sm">[ ok ] low · [ ~ ] medium · [ ! ] high · [ !! ] critical</div>
+      </div>
+      <div class="device-grid" id="device-grid"></div>
+
+      <div class="device-panel" id="device-panel" hidden>
+        <div class="dp-head">
+          <div>
+            <div class="tag" id="dp-tag">—</div>
+            <h3 id="dp-title">—</h3>
+          </div>
+          <div class="dp-actions">
+            <button class="btn btn-ghost" id="dp-retrain">retrain baseline <span aria-hidden="true">→</span></button>
+            <button class="btn btn-ghost" id="dp-close" aria-label="Close device panel">close ×</button>
+          </div>
+        </div>
+        <div class="dp-stats" id="dp-stats"></div>
+        <div class="dp-grid">
+          <div class="sub-card">
+            <div class="tag">risk score · last 120 sim-minutes</div>
+            <div id="dp-risk" class="chart chart-risk"></div>
+          </div>
+          <div class="sub-card">
+            <div class="tag">device dna · live vs class baseline</div>
+            <div id="dp-radar" class="chart chart-radar"></div>
+          </div>
+        </div>
+        <div class="sub-card mt-16">
+          <div class="tag">latest windows</div>
+          <div class="table-wrap"><table class="tbl" id="dp-windows"></table></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= incidents ======================= -->
+    <section id="incidents" class="section reveal">
+      <div class="section-head">
+        <div><div class="tag">incident log</div><h2>What the fleet is telling us</h2></div>
+        <div class="seg" role="tablist" aria-label="Incident filter">
+          <button class="seg-btn" data-status="active" aria-selected="true">active</button>
+          <button class="seg-btn" data-status="all">all</button>
+          <button class="seg-btn" data-status="resolved">resolved</button>
+        </div>
+      </div>
+      <div class="incidents" id="incident-list"></div>
+      <div class="empty mono-sm" id="incident-empty">&gt; no active incidents. all devices match their dna.</div>
+    </section>
+
+    <!-- ======================= evaluation ======================= -->
+    <section id="evaluation" class="section reveal">
+      <div class="section-head">
+        <div><div class="tag">offline evaluation · test days 8-10 · 345,600 windows</div><h2>How well the detectors work</h2></div>
+      </div>
+      <div class="eval-grid">
+        <div class="panel">
+          <div class="tag">detector comparison (2-of-3 smoothed)</div>
+          <div class="table-wrap"><table class="tbl" id="eval-table"></table></div>
+        </div>
+        <div class="panel">
+          <div class="tag">roc curves (log fpr)</div>
+          <div id="roc" class="chart chart-roc"></div>
+        </div>
+      </div>
+      <div class="panel mt-16">
+        <div class="tag">episode-level detection · ensemble</div>
+        <div class="table-wrap"><table class="tbl" id="episode-table"></table></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner mono-sm">
+      <span>IoT Device DNA · ML-based behavioural fingerprinting &amp; security anomaly detection</span>
+      <span>NIT Kurukshetra · ECE (IIoT) · <a href="/docs" target="_blank" rel="noopener">REST API →</a></span>
+    </div>
+  </footer>
+
+  <!-- ======================= attack dialog ======================= -->
+  <dialog class="modal" id="attack-modal" aria-labelledby="attack-title">
+    <form method="dialog" class="modal-body" id="attack-form">
+      <div class="tag">simulation control · demo only</div>
+      <h3 id="attack-title">Inject an attack or fault</h3>
+      <label class="field"><span>device</span><select id="atk-device" required></select></label>
+      <label class="field"><span>scenario</span><select id="atk-kind" required></select></label>
+      <label class="field"><span>duration (sim-minutes)</span><input id="atk-min" type="number" min="3" max="600" value="30" required></label>
+      <p class="mono-sm muted" id="atk-hint">The rogue behaviour starts on the next simulated minute.</p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" value="cancel" formnovalidate>cancel</button>
+        <button class="btn btn-primary" id="atk-go" value="go">launch <span aria-hidden="true">→</span></button>
+      </div>
+      <div class="active-attacks" id="active-attacks"></div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/static/vendor/plotly.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

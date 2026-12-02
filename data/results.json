@@ -1,0 +1,418 @@
+{
+ "n_windows": 345600,
+ "n_devices": 24,
+ "sim_seconds": 0.39,
+ "label_counts": {
+  "benign": 344220,
+  "False data injection": 300,
+  "Stuck sensor": 240,
+  "Data exfiltration": 240,
+  "Mirai scan": 215,
+  "Intermittent link": 120,
+  "DDoS flood": 105,
+  "Device spoofing": 90,
+  "MQTT flooding": 70
+ },
+ "rf_train_s": 1.25,
+ "fp_type_acc": 0.9884982638888888,
+ "fp_dev_acc": 0.7873263888888888,
+ "fp_n_train": 11520,
+ "fp_n_test": 4608,
+ "fp_type_cm": [
+  [
+   768,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   768,
+   0,
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   768,
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   0,
+   739,
+   28,
+   1
+  ],
+  [
+   0,
+   0,
+   0,
+   24,
+   744,
+   0
+  ],
+  [
+   0,
+   0,
+   0,
+   0,
+   0,
+   768
+  ]
+ ],
+ "fp_type_report": {
+  "TempHumidity": {
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1-score": 1.0
+  },
+  "SmartPlug": {
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1-score": 1.0
+  },
+  "IPCamera": {
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1-score": 1.0
+  },
+  "SmartLock": {
+   "precision": 0.9685,
+   "recall": 0.9622,
+   "f1-score": 0.9654
+  },
+  "SmartBulb": {
+   "precision": 0.9637,
+   "recall": 0.9688,
+   "f1-score": 0.9662
+  },
+  "MotionSensor": {
+   "precision": 0.9987,
+   "recall": 1.0,
+   "f1-score": 0.9993
+  }
+ },
+ "fp_dev_acc_by_type": {
+  "IPCamera": 0.8477,
+  "MotionSensor": 0.8633,
+  "SmartBulb": 0.6823,
+  "SmartLock": 0.6706,
+  "SmartPlug": 0.668,
+  "TempHumidity": 0.9922
+ },
+ "fp_importance": {
+  "payload_mean_mean": 0.2275,
+  "payload_mean_std": 0.1141,
+  "out_in_ratio_mean": 0.0666,
+  "bytes_out_std": 0.0628,
+  "out_in_ratio_std": 0.0612,
+  "iat_std_mean": 0.0494,
+  "bytes_out_mean": 0.0494,
+  "payload_std_std": 0.0487,
+  "msg_rate_std": 0.0446,
+  "bytes_in_mean": 0.0433,
+  "topic_count_mean": 0.0387,
+  "uniq_dst_ip_mean": 0.0307
+ },
+ "pca_var": [
+  0.4016,
+  0.2535
+ ],
+ "spoof_blocks": 6,
+ "spoof_pred_types": {
+  "SmartPlug": 6
+ },
+ "spoof_mean_p_claimed": 0.0,
+ "benign_mean_p_claimed": 0.962,
+ "benign_mismatch_rate": 0.0166,
+ "anomaly": {
+  "Isolation Forest": {
+   "AUC": 0.8981,
+   "Precision": 0.3936,
+   "Recall": 0.5761,
+   "F1": 0.4676,
+   "FPR": 0.012,
+   "Precision_s": 0.869,
+   "Recall_s": 0.5768,
+   "F1_s": 0.6934,
+   "fit_s": 2.3578,
+   "infer_us_per_window": 12.1224
+  },
+  "One-Class SVM": {
+   "AUC": 0.9592,
+   "Precision": 0.3812,
+   "Recall": 0.9297,
+   "F1": 0.5407,
+   "FPR": 0.0204,
+   "Precision_s": 0.5132,
+   "Recall_s": 0.913,
+   "F1_s": 0.6571,
+   "fit_s": 0.2367,
+   "infer_us_per_window": 7.5367
+  },
+  "LOF": {
+   "AUC": 0.9634,
+   "Precision": 0.2965,
+   "Recall": 0.9232,
+   "F1": 0.4488,
+   "FPR": 0.0296,
+   "Precision_s": 0.3728,
+   "Recall_s": 0.9087,
+   "F1_s": 0.5287,
+   "fit_s": 0.9061,
+   "infer_us_per_window": 9.275
+  },
+  "Autoencoder": {
+   "AUC": 0.9369,
+   "Precision": 0.4767,
+   "Recall": 0.9138,
+   "F1": 0.6266,
+   "FPR": 0.0135,
+   "Precision_s": 0.7795,
+   "Recall_s": 0.9043,
+   "F1_s": 0.8373,
+   "fit_s": 53.2755,
+   "infer_us_per_window": 0.2557
+  },
+  "Device DNA (Mahalanobis)": {
+   "AUC": 0.9631,
+   "Precision": 0.6194,
+   "Recall": 0.8159,
+   "F1": 0.7042,
+   "FPR": 0.0068,
+   "Precision_s": 0.966,
+   "Recall_s": 0.8036,
+   "F1_s": 0.8774,
+   "fit_s": 0.1129,
+   "infer_us_per_window": 0.9213
+  },
+  "Ensemble (IF+AE+DNA)": {
+   "AUC": 0.9655,
+   "Precision": 0.6002,
+   "Recall": 0.9138,
+   "F1": 0.7245,
+   "FPR": 0.0082,
+   "Precision_s": 0.972,
+   "Recall_s": 0.9043,
+   "F1_s": 0.9369,
+   "fit_s": 55.7461,
+   "infer_us_per_window": 13.2994
+  }
+ },
+ "episodes": [
+  {
+   "device": "CAM-02",
+   "attack": "Mirai scan",
+   "duration_min": 95,
+   "window_recall": 0.9895,
+   "detected": true,
+   "latency_min": 2,
+   "Isolation Forest": 0.9895,
+   "One-Class SVM": 0.9895,
+   "LOF": 0.9895,
+   "Autoencoder": 0.9895,
+   "Device DNA (Mahalanobis)": 0.9895
+  },
+  {
+   "device": "SP-03",
+   "attack": "Mirai scan",
+   "duration_min": 120,
+   "window_recall": 0.9917,
+   "detected": true,
+   "latency_min": 2,
+   "Isolation Forest": 0.9917,
+   "One-Class SVM": 0.9917,
+   "LOF": 0.9917,
+   "Autoencoder": 0.9917,
+   "Device DNA (Mahalanobis)": 0.9917
+  },
+  {
+   "device": "CAM-02",
+   "attack": "DDoS flood",
+   "duration_min": 45,
+   "window_recall": 0.9778,
+   "detected": true,
+   "latency_min": 2,
+   "Isolation Forest": 1.0,
+   "One-Class SVM": 0.9778,
+   "LOF": 0.9778,
+   "Autoencoder": 0.9778,
+   "Device DNA (Mahalanobis)": 0.9778
+  },
+  {
+   "device": "BL-01",
+   "attack": "DDoS flood",
+   "duration_min": 60,
+   "window_recall": 0.9833,
+   "detected": true,
+   "latency_min": 2,
+   "Isolation Forest": 0.9833,
+   "One-Class SVM": 0.9833,
+   "LOF": 1.0,
+   "Autoencoder": 0.9833,
+   "Device DNA (Mahalanobis)": 0.9833
+  },
+  {
+   "device": "CAM-04",
+   "attack": "Data exfiltration",
+   "duration_min": 150,
+   "window_recall": 0.9933,
+   "detected": true,
+   "latency_min": 2,
+   "Isolation Forest": 0.9933,
+   "One-Class SVM": 0.9933,
+   "LOF": 0.9933,
+   "Autoencoder": 0.9933,
+   "Device DNA (Mahalanobis)": 0.9933
+  },
+  {
+   "device": "LK-02",
+   "attack": "Data exfiltration",
+   "duration_min": 90,
+   "window_recall": 0.9889,
+   "detected": true,
+   "latency_min": 2,
+   "Isolation Forest": 0.9889,
+   "One-Class SVM": 0.9889,
+   "LOF": 0.9889,
+   "Autoencoder": 0.9889,
+   "Device DNA (Mahalanobis)": 0.9889
+  },
+  {
+   "device": "MS-01",
+   "attack": "MQTT flooding",
+   "duration_min": 40,
+   "window_recall": 0.975,
+   "detected": true,
+   "latency_min": 2,
+   "Isolation Forest": 0.975,
+   "One-Class SVM": 0.975,
+   "LOF": 0.975,
+   "Autoencoder": 0.975,
+   "Device DNA (Mahalanobis)": 0.975
+  },
+  {
+   "device": "TH-03",
+   "attack": "MQTT flooding",
+   "duration_min": 30,
+   "window_recall": 0.9667,
+   "detected": true,
+   "latency_min": 2,
+   "Isolation Forest": 0.0,
+   "One-Class SVM": 0.9667,
+   "LOF": 0.9667,
+   "Autoencoder": 0.9667,
+   "Device DNA (Mahalanobis)": 0.9667
+  },
+  {
+   "device": "TH-02",
+   "attack": "False data injection",
+   "duration_min": 180,
+   "window_recall": 0.9944,
+   "detected": true,
+   "latency_min": 2,
+   "Isolation Forest": 0.0,
+   "One-Class SVM": 0.9944,
+   "LOF": 0.9944,
+   "Autoencoder": 0.9944,
+   "Device DNA (Mahalanobis)": 0.9944
+  },
+  {
+   "device": "SP-04",
+   "attack": "False data injection",
+   "duration_min": 120,
+   "window_recall": 0.0,
+   "detected": false,
+   "latency_min": null,
+   "Isolation Forest": 0.0,
+   "One-Class SVM": 0.1,
+   "LOF": 0.0417,
+   "Autoencoder": 0.0,
+   "Device DNA (Mahalanobis)": 0.0
+  },
+  {
+   "device": "TH-04",
+   "attack": "Stuck sensor",
+   "duration_min": 240,
+   "window_recall": 0.9958,
+   "detected": true,
+   "latency_min": 2,
+   "Isolation Forest": 0.0042,
+   "One-Class SVM": 0.9958,
+   "LOF": 0.9958,
+   "Autoencoder": 0.9958,
+   "Device DNA (Mahalanobis)": 0.4167
+  },
+  {
+   "device": "MS-03",
+   "attack": "Intermittent link",
+   "duration_min": 120,
+   "window_recall": 0.9917,
+   "detected": true,
+   "latency_min": 2,
+   "Isolation Forest": 0.9917,
+   "One-Class SVM": 0.9917,
+   "LOF": 0.9917,
+   "Autoencoder": 0.9917,
+   "Device DNA (Mahalanobis)": 0.9917
+  },
+  {
+   "device": "TH-01",
+   "attack": "Device spoofing",
+   "duration_min": 90,
+   "window_recall": 0.9889,
+   "detected": true,
+   "latency_min": 2,
+   "Isolation Forest": 0.9111,
+   "One-Class SVM": 0.9889,
+   "LOF": 0.9889,
+   "Autoencoder": 0.9889,
+   "Device DNA (Mahalanobis)": 0.9889
+  }
+ ],
+ "false_alarm_events": 28,
+ "false_alarms_per_device_day": 0.389,
+ "risk_levels_test": {
+  "Low": 102101,
+  "Medium": 883,
+  "High": 533,
+  "Critical": 163
+ },
+ "peak_risk": {
+  "LK-02": 95.9,
+  "TH-01": 80.4,
+  "MS-01": 79.7,
+  "SP-03": 71.7,
+  "BL-01": 68.0,
+  "CAM-02": 67.6,
+  "TH-03": 65.4,
+  "CAM-04": 64.4,
+  "MS-03": 62.2,
+  "TH-04": 54.6,
+  "TH-02": 50.4,
+  "LK-04": 45.9,
+  "LK-03": 42.8,
+  "BL-04": 39.2,
+  "LK-01": 34.6,
+  "CAM-03": 25.5,
+  "BL-03": 24.1,
+  "MS-02": 22.9,
+  "BL-02": 22.7,
+  "CAM-01": 22.5,
+  "SP-02": 21.6,
+  "SP-01": 20.4,
+  "MS-04": 20.4,
+  "SP-04": 19.1
+ },
+ "benign_risk_p99": 24.78,
+ "attack_risk_median": 61.26,
+ "total_runtime_s": 77.2
+}
