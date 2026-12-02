@@ -109,8 +109,15 @@ class Bundle:
     @staticmethod
     def load(path=None, with_device_model=False) -> "Bundle":
         b = joblib.load(path or config.MODELS_DIR / BUNDLE_FILE)
+        if hasattr(b.rf_type, "n_jobs"):
+            b.rf_type.n_jobs = 1
+        for tm in b.types.values():
+            if hasattr(tm.iforest, "n_jobs"):
+                tm.iforest.n_jobs = 1
         if with_device_model and (config.MODELS_DIR / RF_DEVICE_FILE).exists():
             b.rf_device = joblib.load(config.MODELS_DIR / RF_DEVICE_FILE)
+            if hasattr(b.rf_device, "n_jobs"):
+                b.rf_device.n_jobs = 1
         return b
 
 

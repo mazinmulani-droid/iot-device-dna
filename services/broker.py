@@ -44,7 +44,7 @@ async def main():
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [broker] %(message)s")
-    logging.getLogger("amqtt").setLevel(logging.WARNING)
+    logging.getLogger("amqtt").setLevel(logging.ERROR)
     logging.getLogger("transitions").setLevel(logging.WARNING)
     try:
         asyncio.run(main())

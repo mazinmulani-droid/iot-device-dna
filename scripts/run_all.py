@@ -5,7 +5,9 @@
     python -m scripts.run_all --reset    # wipe the database history first
 """
 import argparse
+import asyncio
 from collections import deque
+import logging
 import os
 import signal
 import socket
@@ -31,6 +33,49 @@ def _emit(msg: str, stream=sys.stdout):
     safe = config.redact_secrets(msg)
     with _print_lock:
         print(safe, file=stream, flush=True)
+
+
+class _RedactingFormatter(logging.Formatter):
+    def format(self, record):
+        return config.redact_secrets(super().format(record))
+
+
+class _ForwardFilter(logging.Filter):
+    def __init__(self, name: str):
+        super().__init__()
+        self.svc = name
+
+    def filter(self, record):
+        if self.svc == "api":
+            return True
+        if record.levelno >= logging.WARNING:
+            return True
+        return "listening on" in record.getMessage()
+
+
+def _configure_in_process_logging():
+    fmt = _RedactingFormatter("%(asctime)s [%(name)s] %(levelname)s %(message)s")
+    for lib_name, lvl in (("amqtt", logging.ERROR), ("transitions", logging.WARNING),
+                          ("pgserver", logging.WARNING), ("uvicorn.access", logging.WARNING)):
+        logging.getLogger(lib_name).setLevel(lvl)
+
+    def _attach(logger_name: str, file_name: str, svc_tag: str, level=logging.INFO):
+        lg = logging.getLogger(logger_name)
+        lg.handlers.clear()
+        lg.setLevel(level)
+        lg.propagate = False
+        fh = logging.FileHandler(config.LOG_DIR / f"{file_name}.log", encoding="utf-8")
+        fh.setFormatter(fmt)
+        lg.addHandler(fh)
+        sh = logging.StreamHandler(sys.stderr if svc_tag == "api" else sys.stdout)
+        sh.setFormatter(_RedactingFormatter(f"  [{svc_tag}] %(message)s"))
+        sh.addFilter(_ForwardFilter(svc_tag))
+        lg.addHandler(sh)
+
+    for svc in ("broker", "collector", "scorer", "device_sim", "api"):
+        _attach(svc, svc, svc)
+    _attach("uvicorn", "api", "api")
+    _attach("uvicorn.error", "api", "api")
 
 
 def step(msg):
@@ -140,11 +185,105 @@ def _stop_procs(procs):
             p._log_thread.join(0.3)
 
 
+def _run_supervised_thread(name, target, stop_event):
+    log = logging.getLogger(name)
+    restarts = []
+    while not stop_event.is_set():
+        try:
+            target()
+            if stop_event.is_set():
+                return
+            code_msg = "exited unexpectedly"
+        except BaseException:
+            log.exception("%s crashed", name)
+            code_msg = "crashed"
+        recent = [t for t in restarts if time.time() - t < 600]
+        if len(recent) >= 5:
+            _emit(f"  ! {name} keeps failing; giving up - see {config.LOG_DIR / (name + '.log')}", stream=sys.stderr)
+            return
+        delay = 2 ** len(recent)
+        _emit(f"  ! {name} {code_msg}; restarting in {delay}s", stream=sys.stderr)
+        restarts = recent + [time.time()]
+        if stop_event.wait(delay):
+            return
+
+
+def _run_in_process(a):
+    _configure_in_process_logging()
+    from services import broker, collector, scorer
+    import uvicorn
+
+    stop_event = threading.Event()
+    if broker_running():
+        _emit(f"  broker      already listening on {config.MQTT_HOST}:{config.MQTT_PORT} (using it)")
+    else:
+        threading.Thread(
+            target=_run_supervised_thread,
+            args=("broker", lambda: asyncio.run(broker.main()), stop_event),
+            daemon=True,
+        ).start()
+        if not wait_port(config.MQTT_HOST, config.MQTT_PORT, timeout=20):
+            _dump_log_tail("broker")
+            sys.exit("MQTT broker did not start - see broker.log")
+        _emit(f"  broker      thread     log {config.LOG_DIR / 'broker.log'}")
+
+    api_port = config.resolve_api_port()
+    if not (1 <= api_port <= 65535):
+        sys.exit(f"invalid API port: {api_port}")
+
+    srv = uvicorn.Server(uvicorn.Config(
+        "api.main:app",
+        host=config.API_HOST,
+        port=api_port,
+        log_level="info",
+        access_log=False,
+        log_config=None,
+    ))
+    url = f"http://{config.API_HOST}:{api_port}/"
+
+    def _start_workers():
+        while not srv.started and not stop_event.is_set():
+            time.sleep(0.1)
+        if stop_event.is_set() or not srv.started:
+            return
+        step(f"Dashboard:  {url}")
+        step(f"API docs:   {url}docs")
+        if not a.no_browser:
+            webbrowser.open(url)
+        for svc_name, fn in (("collector", collector.main), ("scorer", scorer.main)):
+            threading.Thread(target=_run_supervised_thread, args=(svc_name, fn, stop_event), daemon=True).start()
+            _emit(f"  {svc_name:<11} thread     log {config.LOG_DIR / (svc_name + '.log')}")
+        if not a.no_sim:
+            if not stop_event.wait(2):
+                from services import device_sim
+                threading.Thread(target=_run_supervised_thread, args=("device_sim", device_sim.main, stop_event),
+                                 daemon=True).start()
+                _emit(f"  device_sim  thread     log {config.LOG_DIR / 'device_sim.log'}")
+        step('Try an attack:  python -m services.attack CAM-02 "Mirai scan" --minutes 20')
+
+    threading.Thread(target=_start_workers, daemon=True).start()
+    _emit(f"  api         in-process log {config.LOG_DIR / 'api.log'}")
+    try:
+        srv.run()
+    except BaseException as e:
+        logging.getLogger("api").exception("API server failed: %s", config.redact_secrets(str(e)))
+        sys.exit(1)
+    finally:
+        stop_event.set()
+    if not srv.started:
+        _emit(f"  ! API server failed to bind {config.API_HOST}:{api_port}", stream=sys.stderr)
+        _dump_log_tail("api")
+        sys.exit(1)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-sim", action="store_true", help="do not start the device simulator")
     ap.add_argument("--reset", action="store_true", help="drop and recreate all tables first")
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--in-process", action="store_true",
+                    default=os.getenv("DNA_IN_PROCESS") == "1",
+                    help="run services as threads inside one process (low-memory containers)")
     a = ap.parse_args()
 
     if not (config.MODELS_DIR / BUNDLE_FILE).exists():
@@ -164,6 +303,12 @@ def main():
         last = last_sim_minute()
         if last is not None:            # continue the campus clock where the previous run stopped
             os.environ["SIM_START_MINUTE"] = str(last + 1)
+            config.SIM_START_MINUTE = int(last) + 1
+
+    if a.in_process:
+        step("Starting services (in-process) ...")
+        _run_in_process(a)
+        return
 
     procs = []
     stopping = False

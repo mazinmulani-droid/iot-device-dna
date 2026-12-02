@@ -118,7 +118,7 @@ class Scorer:
             log.warning("Device baselines reloaded (fingerprint id %s)", ver)
         self.fp_version = ver
 
-    def step(self, limit=5000):
+    def step(self, limit=480):
         q = select(FeatureWindow).where(FeatureWindow.id > self.last_id).order_by(FeatureWindow.id).limit(limit)
         df = pd.read_sql(q, engine())
         if df.empty:
