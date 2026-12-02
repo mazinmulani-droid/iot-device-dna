@@ -64,7 +64,7 @@ button, select, input { font-family: inherit; }
 .nav-links { display: flex; gap: 20px; flex: 1; }
 .nav-links a { text-decoration: none; color: var(--color-fog); transition: color var(--t-fast) var(--ease); }
 .nav-links a:hover { color: var(--color-paper); }
-.nav-right { display: flex; align-items: center; gap: 16px; white-space: nowrap; }
+.nav-right { display: flex; align-items: center; gap: 16px; white-space: nowrap; margin-left: auto; }
 .live { font-size: var(--text-caption); color: var(--color-ash); }
 .live-dot { display: inline-block; color: var(--color-steel); }
 .live.on .live-dot { color: var(--color-paper); animation: pulse 2s steps(2, jump-none) infinite; }
@@ -100,10 +100,13 @@ main { max-width: var(--page-max-width); margin: 0 auto; padding: 0 16px; }
 .display { font-size: var(--text-display); line-height: 1.25; font-weight: 700; min-height: 80px; }
 .cursor { display: inline-block; width: .55em; height: 1em; background: var(--color-ember); vertical-align: -0.12em; margin-left: 4px; animation: blink 1.06s steps(1) infinite; }
 .lede { color: var(--color-fog); max-width: 60ch; margin: 24px 0 0; }
-.arrow-field { font-size: var(--text-caption); line-height: 1.5; color: var(--color-slate); overflow: hidden; user-select: none; white-space: pre; align-self: stretch;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 25%, #000 85%, transparent); mask-image: linear-gradient(90deg, transparent, #000 25%, #000 85%, transparent); }
-.arrow-field .row { display: block; }
-.arrow-field i { font-style: normal; animation: stream 2.4s linear infinite; }
+.arrow-field { font-size: var(--text-caption); line-height: 18px; color: var(--color-iron); overflow: hidden; user-select: none; white-space: pre;
+  align-self: stretch; min-height: 280px; border-left: 1px solid var(--color-iron); padding-left: 16px;
+  -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,.35), #000 18%, #000 82%, transparent);
+          mask-image: linear-gradient(90deg, rgba(0,0,0,.35), #000 18%, #000 82%, transparent); }
+.arrow-field .row { display: block; height: 18px; }
+.arrow-field i { font-style: normal; color: var(--color-slate); animation: stream 2.4s linear infinite; }
+.arrow-field i.b { color: var(--color-iron); }
 
 /* ------------------------------------------------------------------ KPIs */
 .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
@@ -224,7 +227,7 @@ main { max-width: var(--page-max-width); margin: 0 auto; padding: 0 16px; }
 .reveal.in { opacity: 1; transform: none; }
 @keyframes blink { 50% { opacity: 0; } }
 @keyframes pulse { 50% { opacity: .35; } }
-@keyframes stream { 0%, 100% { color: var(--color-slate); } 10% { color: var(--color-ash); } 20% { color: var(--color-slate); } }
+@keyframes stream { 0%, 100% { color: var(--color-iron); } 8% { color: var(--color-ash); } 22% { color: var(--color-slate); } 40% { color: var(--color-iron); } }
 @keyframes slide-in { from { transform: translateX(8px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes rise { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes flash { 0% { background: var(--color-slate); } 100% { background: var(--color-carbon); } }
@@ -235,6 +238,12 @@ main { max-width: var(--page-max-width); margin: 0 auto; padding: 0 16px; }
 }
 
 /* ------------------------------------------------------------------ responsive */
+@media (max-width: 420px) {
+  .hide-xs { display: none; }
+}
+@media (max-width: 340px) {
+  .brand-name { display: none; }
+}
 @media (max-width: 1000px) {
   .device-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -249,6 +258,8 @@ main { max-width: var(--page-max-width); margin: 0 auto; padding: 0 16px; }
   .dp-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .incidents { grid-template-columns: minmax(0, 1fr); }
   .clock, .live { display: none; }
+  .nav-inner { gap: 12px; }
+  .nav .btn-primary { padding: 6px 10px; font-size: var(--text-caption); }
   .panel, .kpi { padding: 16px; }
   .device-panel { padding: 16px; }
   .chart-heat { height: 600px; }
