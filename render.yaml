@@ -15,7 +15,7 @@ services:
       - key: RETENTION_HOURS   # keep the free 500 MB Supabase database small
         value: "6"
       - key: DB_POOL_SIZE
-        value: "2"
+        value: "6"
       - key: SECONDS_PER_WINDOW
         value: "2"
       - key: API_HOST

@@ -50,7 +50,7 @@ def engine():
                 else:
                     connect_args = {} if "connect_timeout" in url else {"connect_timeout": 10}
                     kw = {"pool_pre_ping": True, "pool_size": config.DB_POOL_SIZE,
-                          "max_overflow": config.DB_POOL_SIZE, "pool_recycle": 300,
+                          "max_overflow": config.DB_POOL_SIZE, "pool_recycle": 300, "pool_timeout": 10,
                           "connect_args": connect_args}
                 _engine = create_engine(url, **kw)
     return _engine
